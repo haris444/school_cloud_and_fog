@@ -8,7 +8,8 @@ from .models import (
     create_user, get_user_by_id, get_user_by_username, get_user_by_email,
     get_all_users, update_user_active_status, update_user_admin_status,
     delete_user, count_admins, verify_password, is_valid_email, is_valid_username,
-    get_user_team_roles, get_users_by_team
+    get_user_team_roles, get_users_by_team, add_team_role, update_team_role,
+    remove_team_role, remove_all_team_roles
 )
 
 app = Flask(__name__)
@@ -265,3 +266,83 @@ def delete_user_endpoint(user_id):
 def get_team_users(team_id):
     users = get_users_by_team(team_id)
     return jsonify(users), 200
+
+
+# Internal endpoints for Team Service
+
+@app.route('/internal/team-roles', methods=['POST'])
+def internal_add_team_role():
+    """Add a user to a team with a role. Called by Team Service."""
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    user_id = data.get('user_id')
+    team_id = data.get('team_id')
+    role = data.get('role')
+
+    if not all([user_id, team_id, role]):
+        return jsonify({'error': 'user_id, team_id, and role are required'}), 400
+
+    if role not in ('LEADER', 'MEMBER'):
+        return jsonify({'error': 'Role must be LEADER or MEMBER'}), 400
+
+    # Check if user exists and is active
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    if not user['is_active']:
+        return jsonify({'error': 'User is not active'}), 400
+
+    result = add_team_role(user_id, team_id, role)
+    return jsonify(result), 201
+
+
+@app.route('/internal/team-roles/<int:user_id>/<team_id>', methods=['PUT'])
+def internal_update_team_role(user_id, team_id):
+    """Update a user's role in a team. Called by Team Service."""
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    role = data.get('role')
+    if not role:
+        return jsonify({'error': 'role is required'}), 400
+
+    if role not in ('LEADER', 'MEMBER'):
+        return jsonify({'error': 'Role must be LEADER or MEMBER'}), 400
+
+    result = update_team_role(user_id, team_id, role)
+    if not result:
+        return jsonify({'error': 'Team role not found'}), 404
+
+    return jsonify(result), 200
+
+
+@app.route('/internal/team-roles/<int:user_id>/<team_id>', methods=['DELETE'])
+def internal_remove_team_role(user_id, team_id):
+    """Remove a user from a team. Called by Team Service."""
+    success = remove_team_role(user_id, team_id)
+    if not success:
+        return jsonify({'error': 'Team role not found'}), 404
+
+    return jsonify({'message': 'Team role removed'}), 200
+
+
+@app.route('/internal/team-roles/team/<team_id>', methods=['DELETE'])
+def internal_remove_all_team_roles(team_id):
+    """Remove all team roles for a team. Called by Team Service on team deletion."""
+    count = remove_all_team_roles(team_id)
+    return jsonify({'message': f'Removed {count} team roles'}), 200
+
+
+@app.route('/internal/users/<int:user_id>', methods=['GET'])
+def internal_get_user(user_id):
+    """Get user details. Called by Team Service."""
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    # Return user without password
+    user_response = {k: v for k, v in user.items() if k != 'password'}
+    return jsonify(user_response), 200

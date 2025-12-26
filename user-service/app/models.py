@@ -283,3 +283,32 @@ def remove_team_role(user_id, team_id):
     cur.close()
     conn.close()
     return row is not None
+
+
+def remove_all_team_roles(team_id):
+    """Remove all team roles for a team (cascade delete)."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute('DELETE FROM team_roles WHERE team_id = %s', (team_id,))
+    count = cur.rowcount
+    conn.commit()
+    cur.close()
+    conn.close()
+    return count
+
+
+def update_team_role(user_id, team_id, role):
+    """Update a user's role in a team."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute('''
+        UPDATE team_roles SET role = %s WHERE user_id = %s AND team_id = %s
+        RETURNING id, user_id, team_id, role
+    ''', (role, user_id, team_id))
+    row = cur.fetchone()
+    conn.commit()
+    cur.close()
+    conn.close()
+    if row:
+        return {'id': row[0], 'user_id': row[1], 'team_id': row[2], 'role': row[3]}
+    return None

@@ -1,0 +1,527 @@
+openapi: 3.0.3
+info:
+  title: Team Service API
+  description: API for managing teams and projects in the Project Management System
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:5002
+    description: Direct service access
+  - url: http://localhost/api/teams
+    description: Via Nginx gateway
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Team:
+      type: object
+      properties:
+        id:
+          type: string
+          description: MongoDB ObjectId
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        created_at:
+          type: string
+          format: date-time
+        member_count:
+          type: integer
+          description: Number of members in the team
+        project_count:
+          type: integer
+          description: Number of projects in the team
+
+    TeamCreate:
+      type: object
+      required:
+        - name
+        - leader_id
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        leader_id:
+          type: integer
+          description: User ID of initial team leader
+
+    TeamUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          description: MongoDB ObjectId
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        team_id:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, COMPLETED, ARCHIVED]
+        created_at:
+          type: string
+          format: date-time
+        task_count:
+          type: integer
+          description: Number of tasks in the project
+
+    ProjectCreate:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+
+    ProjectUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+
+    ProjectStatusUpdate:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, COMPLETED, ARCHIVED]
+
+    Member:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        username:
+          type: string
+        first_name:
+          type: string
+        last_name:
+          type: string
+        role:
+          type: string
+          enum: [LEADER, MEMBER]
+
+    MemberAdd:
+      type: object
+      required:
+        - user_id
+      properties:
+        user_id:
+          type: integer
+        role:
+          type: string
+          enum: [LEADER, MEMBER]
+          default: MEMBER
+
+    RoleUpdate:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          enum: [LEADER, MEMBER]
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+
+    Success:
+      type: object
+      properties:
+        message:
+          type: string
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  service:
+                    type: string
+                  database:
+                    type: string
+
+  /:
+    get:
+      summary: List teams
+      description: |
+        Returns teams based on user role:
+        - Admin: All teams in the system
+        - Regular user: Only teams they belong to
+      responses:
+        '200':
+          description: List of teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Team'
+        '401':
+          description: Missing or invalid token
+
+    post:
+      summary: Create a new team (Admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamCreate'
+      responses:
+        '201':
+          description: Team created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '400':
+          description: Invalid input or user not active
+        '403':
+          description: Admin access required
+        '409':
+          description: Team name already exists
+
+  /{teamId}:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+
+    get:
+      summary: Get team details
+      description: Team members and admins can view team details
+      responses:
+        '200':
+          description: Team details with members
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Team'
+                  - type: object
+                    properties:
+                      members:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Member'
+        '403':
+          description: Not a team member
+        '404':
+          description: Team not found
+
+    put:
+      summary: Update team (Admin or Leader)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamUpdate'
+      responses:
+        '200':
+          description: Team updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '403':
+          description: Not authorized
+        '404':
+          description: Team not found
+        '409':
+          description: Team name already exists
+
+    delete:
+      summary: Delete team (Admin only)
+      description: Deletes team, all projects, and removes all member role assignments
+      responses:
+        '200':
+          description: Team deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        '403':
+          description: Admin access required
+        '404':
+          description: Team not found
+
+  /{teamId}/members:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+
+    post:
+      summary: Add member to team (Leader only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberAdd'
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          description: User already in team or user not active
+        '403':
+          description: Not a team leader
+        '404':
+          description: Team or user not found
+
+  /{teamId}/members/{userId}:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+
+    delete:
+      summary: Remove member from team (Leader only)
+      responses:
+        '200':
+          description: Member removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        '400':
+          description: Cannot remove last leader
+        '403':
+          description: Not a team leader
+        '404':
+          description: Team or member not found
+
+  /{teamId}/members/{userId}/role:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+
+    put:
+      summary: Change member role (Leader only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleUpdate'
+      responses:
+        '200':
+          description: Role updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          description: Cannot demote last leader
+        '403':
+          description: Not a team leader
+        '404':
+          description: Team or member not found
+
+  /{teamId}/projects:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+
+    get:
+      summary: List projects in team
+      description: Team members can view all projects
+      responses:
+        '200':
+          description: List of projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Project'
+        '403':
+          description: Not a team member
+        '404':
+          description: Team not found
+
+    post:
+      summary: Create project in team (Leader only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Project created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '403':
+          description: Not a team leader
+        '404':
+          description: Team not found
+
+  /projects/{projectId}:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+
+    get:
+      summary: Get project details
+      description: Team members can view project details
+      responses:
+        '200':
+          description: Project details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '403':
+          description: Not a team member
+        '404':
+          description: Project not found
+
+    put:
+      summary: Update project (Leader only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUpdate'
+      responses:
+        '200':
+          description: Project updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '403':
+          description: Not a team leader
+        '404':
+          description: Project not found
+
+    delete:
+      summary: Delete project (Leader only)
+      responses:
+        '200':
+          description: Project deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        '403':
+          description: Not a team leader
+        '404':
+          description: Project not found
+
+  /projects/{projectId}/status:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+
+    put:
+      summary: Change project status (Leader only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectStatusUpdate'
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          description: Invalid status value
+        '403':
+          description: Not a team leader
+        '404':
+          description: Project not found
