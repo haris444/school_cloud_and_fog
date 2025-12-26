@@ -1,4 +1,5 @@
 import os
+import requests
 from flask import Flask, jsonify, request
 
 from .db import init_db, get_client
@@ -8,6 +9,21 @@ from .auth import (
     get_current_user, get_user_role_in_team
 )
 from . import user_client
+
+
+def get_task_service_url():
+    """Get Task Service URL from environment."""
+    return os.environ.get('TASK_SERVICE_URL', 'http://task-service:5000')
+
+
+def delete_project_tasks(project_id):
+    """Delete all tasks for a project via Task Service."""
+    url = f"{get_task_service_url()}/internal/tasks/project/{project_id}"
+    try:
+        response = requests.delete(url, timeout=5)
+        return response.status_code == 200
+    except requests.RequestException:
+        return False
 
 app = Flask(__name__)
 
@@ -449,6 +465,9 @@ def delete_project(project_id):
         if role != 'LEADER':
             return jsonify({'error': 'Team leader access required'}), 403
 
+    # Delete all tasks for this project via Task Service
+    delete_project_tasks(project_id)
+
     project.delete()
 
     return jsonify({'message': 'Project deleted successfully'}), 200
@@ -520,3 +539,35 @@ def health():
         response["error"] = db_error
 
     return jsonify(response), 200 if status == "ok" else 503
+
+
+# Internal endpoints for Task Service
+
+@app.route('/internal/projects/<project_id>', methods=['GET'])
+def internal_get_project(project_id):
+    """Get project details for internal service calls."""
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    return jsonify({
+        'id': str(project.id),
+        'name': project.name,
+        'description': project.description,
+        'team_id': str(project.team.id),
+        'status': project.status
+    }), 200
+
+
+@app.route('/internal/projects/<project_id>/team-members', methods=['GET'])
+def internal_get_project_team_members(project_id):
+    """Get team members for a project's team (internal)."""
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    team_id = str(project.team.id)
+    token = request.headers.get('Authorization', '')[7:] if request.headers.get('Authorization') else ''
+    members = user_client.get_team_members(team_id, token)
+
+    return jsonify(members), 200

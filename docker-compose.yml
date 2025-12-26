@@ -68,6 +68,7 @@ services:
       - MONGO_DB=${MONGO_DB}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - USER_SERVICE_URL=http://user-service:5000
+      - TASK_SERVICE_URL=http://task-service:5000
     volumes:
       - ./team-service:/app
     depends_on:
@@ -93,10 +94,13 @@ services:
       - MONGO_URI=${MONGO_URI}
       - MONGO_DB=${MONGO_DB}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - TEAM_SERVICE_URL=http://team-service:5000
     volumes:
       - ./task-service:/app
     depends_on:
       mongodb:
+        condition: service_healthy
+      team-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health"]

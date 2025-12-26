@@ -1,0 +1,411 @@
+openapi: 3.0.3
+info:
+  title: Task Service API
+  description: API for managing tasks within projects
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:5003
+    description: Direct service access
+  - url: http://localhost/api/tasks
+    description: Via Nginx gateway
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+          description: MongoDB ObjectId
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, DONE]
+        project_id:
+          type: string
+          description: Project ObjectId
+        assignee_id:
+          type: integer
+          nullable: true
+          description: User ID or null if unassigned
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        is_overdue:
+          type: boolean
+          description: Computed field
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    TaskCreate:
+      type: object
+      required:
+        - title
+        - project_id
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        project_id:
+          type: string
+        assignee_id:
+          type: integer
+          nullable: true
+        due_date:
+          type: string
+          format: date
+          nullable: true
+
+    TaskUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        assignee_id:
+          type: integer
+          nullable: true
+        due_date:
+          type: string
+          format: date
+          nullable: true
+
+    TaskStatusUpdate:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, DONE]
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+
+security:
+  - bearerAuth: []
+
+paths:
+  /:
+    get:
+      summary: List tasks (filtered by project or assignee)
+      description: |
+        Returns tasks based on filters. Team members see tasks from their projects.
+        Admins can see all tasks.
+      parameters:
+        - name: project_id
+          in: query
+          schema:
+            type: string
+          description: Filter by project
+        - name: assignee_id
+          in: query
+          schema:
+            type: integer
+          description: Filter by assignee
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [TODO, IN_PROGRESS, DONE]
+          description: Filter by status
+        - name: overdue
+          in: query
+          schema:
+            type: boolean
+          description: Filter overdue tasks only
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      summary: Create a new task
+      description: Team leaders can create tasks in their projects
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not authorized to create tasks in this project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /my-tasks:
+    get:
+      summary: Get current user's assigned tasks
+      description: Returns all tasks assigned to the authenticated user across all projects
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [TODO, IN_PROGRESS, DONE]
+          description: Filter by status
+        - name: overdue
+          in: query
+          schema:
+            type: boolean
+          description: Filter overdue tasks only
+      responses:
+        '200':
+          description: List of assigned tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '401':
+          description: Unauthorized
+
+  /{taskId}:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+
+    get:
+      summary: Get task details
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          description: Task not found
+
+    put:
+      summary: Update task details
+      description: Team leaders can update any task details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+      responses:
+        '200':
+          description: Task updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '403':
+          description: Not authorized
+        '404':
+          description: Task not found
+
+    delete:
+      summary: Delete a task
+      description: Team leaders and admins can delete tasks
+      responses:
+        '200':
+          description: Task deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '403':
+          description: Not authorized
+        '404':
+          description: Task not found
+
+  /{taskId}/status:
+    put:
+      summary: Update task status
+      description: Assignee, team leader, or admin can update status
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskStatusUpdate'
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Invalid status
+        '403':
+          description: Not authorized
+        '404':
+          description: Task not found
+
+  /{taskId}/assign:
+    put:
+      summary: Assign or reassign task
+      description: Team leaders can assign tasks to team members
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignee_id:
+                  type: integer
+                  nullable: true
+                  description: User ID or null to unassign
+      responses:
+        '200':
+          description: Task assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: User is not a team member
+        '403':
+          description: Not authorized
+        '404':
+          description: Task not found
+
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: task-service
+                  mongodb:
+                    type: string
+                    example: connected
+
+  # Internal endpoints (not exposed via Nginx)
+  /internal/tasks/project/{projectId}:
+    delete:
+      summary: Delete all tasks for a project (internal)
+      description: Called by Team Service when project is deleted
+      security: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tasks deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted_count:
+                    type: integer
+
+  /internal/tasks/unassign/{userId}:
+    put:
+      summary: Unassign all tasks from a user (internal)
+      description: Called when user is removed from team
+      security: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: team_id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Only unassign from this team's projects
+      responses:
+        '200':
+          description: Tasks unassigned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  updated_count:
+                    type: integer
