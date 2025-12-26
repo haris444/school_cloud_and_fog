@@ -1,0 +1,95 @@
+openapi: 3.0.3
+info:
+  title: PMS Health Check API
+  description: Health check endpoints for all backend services
+  version: 1.0.0
+
+paths:
+  /health:
+    get:
+      summary: Service health check
+      description: Returns the health status of the service and its database connection
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                healthy:
+                  summary: Healthy service
+                  value:
+                    status: "ok"
+                    service: "user-service"
+                    database: "connected"
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                unhealthy:
+                  summary: Database connection failed
+                  value:
+                    status: "error"
+                    service: "user-service"
+                    database: "disconnected"
+                    error: "Connection refused"
+
+  /:
+    get:
+      summary: Service greeting
+      description: Returns a hello message from the service
+      operationId: getRoot
+      responses:
+        '200':
+          description: Hello message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelloResponse'
+              examples:
+                user-service:
+                  value:
+                    message: "Hello from User Service"
+                team-service:
+                  value:
+                    message: "Hello from Team Service"
+                task-service:
+                  value:
+                    message: "Hello from Task Service"
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - service
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+          description: Overall health status
+        service:
+          type: string
+          description: Name of the service
+        database:
+          type: string
+          enum: [connected, disconnected]
+          description: Database connection status
+        error:
+          type: string
+          description: Error message if status is error
+
+    HelloResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Hello greeting from the service
