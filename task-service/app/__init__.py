@@ -58,6 +58,7 @@ def list_tasks():
     # Get filter parameters
     project_id = request.args.get('project_id')
     status = request.args.get('status')
+    priority = request.args.get('priority')
     assignee_id = request.args.get('assignee_id', type=int)
     overdue = request.args.get('overdue', '').lower() == 'true'
 
@@ -70,6 +71,10 @@ def list_tasks():
         if status not in ('TODO', 'IN_PROGRESS', 'DONE'):
             return jsonify({'error': 'Invalid status value'}), 400
         query['status'] = status
+    if priority:
+        if priority not in ('LOW', 'MEDIUM', 'HIGH'):
+            return jsonify({'error': 'Invalid priority value'}), 400
+        query['priority'] = priority
     if assignee_id:
         query['assignee_id'] = assignee_id
 
@@ -112,6 +117,7 @@ def create_task():
     description = data.get('description', '').strip() if data.get('description') else None
     project_id = data.get('project_id')
     assignee_id = data.get('assignee_id')
+    priority = data.get('priority', 'MEDIUM')
     due_date_str = data.get('due_date')
 
     # Validate required fields
@@ -125,6 +131,10 @@ def create_task():
         return jsonify({'error': 'title must be at most 200 characters'}), 400
     if description and len(description) > 2000:
         return jsonify({'error': 'description must be at most 2000 characters'}), 400
+
+    # Validate priority
+    if priority not in ('LOW', 'MEDIUM', 'HIGH'):
+        return jsonify({'error': 'Invalid priority value'}), 400
 
     # Validate project exists
     token = get_auth_token()
@@ -155,6 +165,8 @@ def create_task():
         description=description,
         project_id=project_id,
         assignee_id=assignee_id,
+        priority=priority,
+        created_by=user['id'],
         due_date=due_date,
         status='TODO'
     )
@@ -229,6 +241,14 @@ def update_task(task_id):
             if not team_client.is_user_team_member(task.project_id, assignee_id, token):
                 return jsonify({'error': 'Assignee is not a team member'}), 400
         task.assignee_id = assignee_id
+
+    if 'priority' in data:
+        priority = data['priority']
+        if priority not in ('LOW', 'MEDIUM', 'HIGH'):
+            return jsonify({'error': 'Invalid priority value'}), 400
+        task.priority = priority
+
+    # Note: created_by is immutable - intentionally not updated
 
     task.save()
 
@@ -342,6 +362,7 @@ def my_tasks():
 
     # Get filter parameters
     status = request.args.get('status')
+    priority = request.args.get('priority')
     overdue = request.args.get('overdue', '').lower() == 'true'
 
     # Build query
@@ -351,6 +372,10 @@ def my_tasks():
         if status not in ('TODO', 'IN_PROGRESS', 'DONE'):
             return jsonify({'error': 'Invalid status value'}), 400
         query['status'] = status
+    if priority:
+        if priority not in ('LOW', 'MEDIUM', 'HIGH'):
+            return jsonify({'error': 'Invalid priority value'}), 400
+        query['priority'] = priority
 
     tasks = Task.objects(**query).order_by('-created_at')
 
