@@ -1,9 +1,17 @@
-# Feature Specification: Comment Service
+# Feature Specification: Task Comments
 
 **Feature Branch**: `005-comment-service`
 **Created**: 2025-12-26
 **Status**: Draft
-**Input**: User description: "Comment Service - Add comments to tasks with text content, author tracking, and timestamps. Team members can comment on tasks they have access to."
+**Input**: User description: "Task Comments - Add comments to tasks with text content, author tracking, and timestamps. Team members can comment on tasks they have access to."
+
+## Architecture Note
+
+Comments are **part of the Task Service** (not a separate microservice). This feature adds:
+- `Comment` model to `task-service/app/models.py`
+- Comment endpoints under `/tasks/{taskId}/comments` in `task-service/app/__init__.py`
+
+This aligns with the assignment's 3-service architecture (User, Team, Task) where comments fall under Task Management.
 
 ## User Scenarios & Testing
 
@@ -108,4 +116,9 @@ Team leaders can delete any comments on tasks within their team to maintain appr
 - Comments are text-only (file attachments are a separate optional feature)
 - Comments cannot be edited after creation (only deleted)
 - Comment notifications are handled by a separate notification feature
-- Comments will be integrated into the existing Task Service (same MongoDB database)
+
+## API Endpoints (Task Service)
+
+- `POST /tasks/{taskId}/comments` - Add comment to task
+- `GET /tasks/{taskId}/comments` - List comments for task
+- `DELETE /tasks/{taskId}/comments/{commentId}` - Delete comment
