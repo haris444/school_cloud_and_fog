@@ -22,6 +22,21 @@ def get_project(project_id, token=None):
         return None
 
 
+def get_team(team_id, token=None):
+    """Get team details from Team Service."""
+    url = f"{get_team_service_url()}/internal/teams/{team_id}"
+    try:
+        headers = {}
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
+        response = requests.get(url, headers=headers, timeout=5)
+        if response.status_code == 200:
+            return response.json()
+        return None
+    except requests.RequestException:
+        return None
+
+
 def get_project_team_members(project_id, token=None):
     """Get team members for a project's team from Team Service."""
     url = f"{get_team_service_url()}/internal/projects/{project_id}/team-members"

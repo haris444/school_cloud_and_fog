@@ -5,3 +5,4 @@ pymongo==4.10.1
 PyJWT==2.8.0
 python-dotenv==1.0.0
 requests==2.31.0
+redis==5.0.1

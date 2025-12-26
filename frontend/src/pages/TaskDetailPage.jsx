@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
 import { fetchTask, fetchComments, addComment, deleteComment, updateTaskStatus, updateTask } from '../services/api.js';
 import { colors, getStatusColor, getPriorityColor } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
@@ -14,6 +15,7 @@ const TaskDetailPage = () => {
   const { taskId } = useParams();
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
+  const { onEvent } = useLiveUpdateContext();
 
   const [task, setTask] = useState(null);
   const [comments, setComments] = useState([]);
@@ -24,6 +26,46 @@ const TaskDetailPage = () => {
 
   // Check if user is a leader or admin
   const isLeaderOrAdmin = user?.is_admin || user?.team_roles?.some(r => r.role === 'LEADER');
+
+  // Reload task data
+  const reloadTask = useCallback(async () => {
+    try {
+      const taskData = await fetchTask(taskId);
+      setTask(taskData);
+    } catch (err) {
+      console.error('Failed to reload task:', err);
+    }
+  }, [taskId]);
+
+  // Reload comments
+  const reloadComments = useCallback(async () => {
+    try {
+      const commentsData = await fetchComments(taskId);
+      setComments(Array.isArray(commentsData) ? commentsData : commentsData?.comments || []);
+    } catch (err) {
+      console.error('Failed to reload comments:', err);
+    }
+  }, [taskId]);
+
+  // Subscribe to live task updates
+  useEffect(() => {
+    const unsubscribeTask = onEvent('task', (event) => {
+      if (event.payload?.id === taskId) {
+        reloadTask();
+      }
+    });
+
+    const unsubscribeComment = onEvent('comment', (event) => {
+      if (event.payload?.task_id === taskId) {
+        reloadComments();
+      }
+    });
+
+    return () => {
+      unsubscribeTask();
+      unsubscribeComment();
+    };
+  }, [onEvent, taskId, reloadTask, reloadComments]);
 
   // Format date nicely
   const formatDate = (dateString) => {

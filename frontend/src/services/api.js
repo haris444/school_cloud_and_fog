@@ -221,5 +221,18 @@ export const deleteComment = async (taskId, commentId) => {
   });
 };
 
+// Metrics APIs
+export const fetchMetrics = async (options = {}) => {
+  const params = new URLSearchParams();
+  if (options.days) {
+    params.append('days', options.days);
+  }
+  if (options.team_id) {
+    params.append('team_id', options.team_id);
+  }
+  const queryString = params.toString();
+  return apiFetch(`/tasks/metrics${queryString ? `?${queryString}` : ''}`);
+};
+
 // Utility exports for token management
 export { getToken, setToken, clearToken };

@@ -42,6 +42,11 @@ class Task(Document):
     created_at = DateTimeField(default=datetime.utcnow)
     updated_at = DateTimeField(default=datetime.utcnow)
 
+    # Time tracking fields
+    assigned_at = DateTimeField()    # When task was assigned to current assignee
+    started_at = DateTimeField()     # When status changed to IN_PROGRESS
+    completed_at = DateTimeField()   # When status changed to DONE
+
     meta = {
         'collection': 'tasks',
         'indexes': [
@@ -50,7 +55,8 @@ class Task(Document):
             ('assignee_id', 'status'),
             'due_date',
             'priority',
-            ('project_id', 'priority')
+            ('project_id', 'priority'),
+            ('status', 'completed_at')  # For metrics queries
         ]
     }
 
@@ -60,6 +66,21 @@ class Task(Document):
         is_overdue = False
         if self.due_date and self.due_date < today and self.status != 'DONE':
             is_overdue = True
+
+        # Calculate cycle time and active time in hours
+        cycle_time_hours = None
+        active_time_hours = None
+
+        if self.completed_at and self.assigned_at:
+            delta = self.completed_at - self.assigned_at
+            cycle_time_hours = round(delta.total_seconds() / 3600, 2)
+
+        if self.completed_at and self.started_at:
+            delta = self.completed_at - self.started_at
+            active_time_hours = round(delta.total_seconds() / 3600, 2)
+        elif self.completed_at and not self.started_at:
+            # Task skipped IN_PROGRESS, active time is 0
+            active_time_hours = 0
 
         return {
             'id': str(self.id),
@@ -73,7 +94,12 @@ class Task(Document):
             'due_date': self.due_date.isoformat() if self.due_date else None,
             'is_overdue': is_overdue,
             'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'assigned_at': self.assigned_at.isoformat() if self.assigned_at else None,
+            'started_at': self.started_at.isoformat() if self.started_at else None,
+            'completed_at': self.completed_at.isoformat() if self.completed_at else None,
+            'cycle_time_hours': cycle_time_hours,
+            'active_time_hours': active_time_hours
         }
 
     def save(self, *args, **kwargs):

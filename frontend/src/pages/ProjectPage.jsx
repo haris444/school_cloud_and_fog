@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
 import { fetchTasks, createTask, fetchProject, fetchTeam } from '../services/api.js';
 import { colors } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
@@ -12,6 +13,7 @@ const ProjectPage = () => {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
+  const { onEvent } = useLiveUpdateContext();
 
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
@@ -26,6 +28,17 @@ const ProjectPage = () => {
 
   // Check if user is a leader (can create tasks)
   const isLeader = user?.is_admin || user?.team_roles?.some(r => r.role === 'LEADER');
+
+  // Subscribe to live task updates
+  useEffect(() => {
+    const unsubscribe = onEvent('task', (event) => {
+      // Only refresh if the event is for this project
+      if (event.payload?.project_id === projectId) {
+        loadTasks();
+      }
+    });
+    return unsubscribe;
+  }, [onEvent, projectId]);
 
   // Load project and tasks
   useEffect(() => {

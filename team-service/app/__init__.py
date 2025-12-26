@@ -9,6 +9,7 @@ from .auth import (
     get_current_user, get_user_role_in_team
 )
 from . import user_client
+from .events import publish_event
 
 
 def get_task_service_url():
@@ -110,6 +111,13 @@ def create_team():
     team_dict['member_count'] = 1
     team_dict['project_count'] = 0
 
+    # Publish team.created event
+    user = get_current_user()
+    publish_event('team', 'created', {
+        'id': str(team.id),
+        'name': team.name
+    }, user['id'])
+
     return jsonify(team_dict), 201
 
 
@@ -169,6 +177,14 @@ def add_member(team_id):
     if not result:
         return jsonify({'error': 'Failed to add member'}), 500
 
+    # Publish member.added event
+    current_user = get_current_user()
+    publish_event('member', 'added', {
+        'team_id': team_id,
+        'user_id': user_id,
+        'role': role
+    }, current_user['id'])
+
     return jsonify({
         'user_id': user_id,
         'username': user.get('username'),
@@ -203,6 +219,13 @@ def remove_member(team_id, user_id):
     # Remove team role
     if not user_client.remove_team_role(user_id, team_id):
         return jsonify({'error': 'Failed to remove member'}), 500
+
+    # Publish member.removed event
+    current_user = get_current_user()
+    publish_event('member', 'removed', {
+        'team_id': team_id,
+        'user_id': user_id
+    }, current_user['id'])
 
     return jsonify({'message': 'Member removed successfully'}), 200
 
@@ -315,6 +338,13 @@ def update_team(team_id):
     team_dict['member_count'] = len(members)
     team_dict['project_count'] = Project.objects(team=team).count()
 
+    # Publish team.updated event
+    user = get_current_user()
+    publish_event('team', 'updated', {
+        'id': str(team.id),
+        'name': team.name
+    }, user['id'])
+
     return jsonify(team_dict), 200
 
 
@@ -326,6 +356,13 @@ def delete_team(team_id):
     if not team:
         return jsonify({'error': 'Team not found'}), 404
 
+    # Store team info for event before deleting
+    team_info = {
+        'id': str(team.id),
+        'name': team.name
+    }
+    user = get_current_user()
+
     # Delete all projects in the team
     Project.objects(team=team).delete()
 
@@ -334,6 +371,9 @@ def delete_team(team_id):
 
     # Delete the team
     team.delete()
+
+    # Publish team.deleted event
+    publish_event('team', 'deleted', team_info, user['id'])
 
     return jsonify({'message': 'Team deleted successfully'}), 200
 
@@ -364,6 +404,14 @@ def create_project(team_id):
 
     project = Project(name=name, description=description, team=team, status='ACTIVE')
     project.save()
+
+    # Publish project.created event
+    user = get_current_user()
+    publish_event('project', 'created', {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': team_id
+    }, user['id'])
 
     project_dict = project.to_dict()
     project_dict['task_count'] = 0  # Placeholder for Task Service
@@ -572,3 +620,17 @@ def internal_get_project_team_members(project_id):
     members = user_client.get_team_members(team_id, token)
 
     return jsonify(members), 200
+
+
+@app.route('/internal/teams/<team_id>', methods=['GET'])
+def internal_get_team(team_id):
+    """Get team details for internal service calls."""
+    team = Team.objects(id=team_id).first()
+    if not team:
+        return jsonify({'error': 'Team not found'}), 404
+
+    return jsonify({
+        'id': str(team.id),
+        'name': team.name,
+        'description': team.description
+    }), 200

@@ -1,17 +1,80 @@
 import os
 import requests
+import time
 from datetime import datetime, date
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, Response
 
 from .db import init_db, get_client
 from .models import Task, Comment
 from .auth import jwt_required, admin_required, get_current_user, get_auth_token, get_user_role_in_team
 from . import team_client
+from .redis_client import get_pubsub, REDIS_CHANNEL
+from .events import publish_event
 
 app = Flask(__name__)
 
 # Initialize MongoDB
 init_db(app)
+
+
+# SSE Endpoint for live updates
+
+@app.route('/events')
+def sse_events():
+    """Server-Sent Events endpoint for real-time updates.
+
+    Accepts token via query parameter since EventSource doesn't support headers.
+    """
+    # Validate token from query parameter
+    token = request.args.get('token')
+    if not token:
+        return jsonify({'error': 'Token required'}), 401
+
+    # Verify token is valid (simple check - could add more validation)
+    import jwt
+    import os
+    try:
+        jwt.decode(token, os.environ.get('JWT_SECRET_KEY', 'dev-secret'), algorithms=['HS256'])
+    except jwt.InvalidTokenError:
+        return jsonify({'error': 'Invalid token'}), 401
+
+    def generate():
+        pubsub = get_pubsub()
+        pubsub.subscribe(REDIS_CHANNEL)
+        last_heartbeat = time.time()
+        heartbeat_interval = 30  # seconds
+
+        try:
+            while True:
+                # Check for messages with timeout
+                message = pubsub.get_message(timeout=1.0)
+
+                if message and message['type'] == 'message':
+                    yield f"data: {message['data']}\n\n"
+
+                # Send heartbeat every 30 seconds
+                current_time = time.time()
+                if current_time - last_heartbeat >= heartbeat_interval:
+                    yield ":keepalive\n\n"
+                    last_heartbeat = current_time
+
+        except GeneratorExit:
+            pubsub.unsubscribe(REDIS_CHANNEL)
+            pubsub.close()
+        except Exception as e:
+            print(f"SSE error: {e}")
+            pubsub.unsubscribe(REDIS_CHANNEL)
+            pubsub.close()
+
+    return Response(
+        generate(),
+        mimetype='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive',
+            'X-Accel-Buffering': 'no'
+        }
+    )
 
 
 # User name resolution helpers
@@ -248,10 +311,26 @@ def create_task():
         due_date=due_date,
         status='TODO'
     )
+
+    # Set assigned_at if task is being created with an assignee
+    if assignee_id:
+        task.assigned_at = datetime.utcnow()
+
     task.save()
 
     task_dict = task.to_dict()
     user_cache = build_user_cache_from_team(project_id, token)
+
+    # Publish task.created event
+    publish_event('task', 'created', {
+        'id': str(task.id),
+        'title': task.title,
+        'status': task.status,
+        'priority': task.priority,
+        'project_id': task.project_id,
+        'assignee_id': task.assignee_id
+    }, user['id'])
+
     return jsonify(enrich_task(task_dict, user_cache)), 201
 
 
@@ -338,6 +417,17 @@ def update_task(task_id):
     token = get_auth_token()
     task_dict = task.to_dict()
     user_cache = build_user_cache_from_team(task.project_id, token)
+
+    # Publish task.updated event
+    publish_event('task', 'updated', {
+        'id': str(task.id),
+        'title': task.title,
+        'status': task.status,
+        'priority': task.priority,
+        'project_id': task.project_id,
+        'assignee_id': task.assignee_id
+    }, user['id'])
+
     return jsonify(enrich_task(task_dict, user_cache)), 200
 
 
@@ -355,10 +445,20 @@ def delete_task(task_id):
     if not is_user_leader_for_project(task.project_id, user):
         return jsonify({'error': 'Team leader access required'}), 403
 
+    # Store task info for event before deleting
+    task_info = {
+        'id': str(task.id),
+        'title': task.title,
+        'project_id': task.project_id
+    }
+
     # Cascade delete comments
     Comment.objects(task_id=task_id).delete()
 
     task.delete()
+
+    # Publish task.deleted event
+    publish_event('task', 'deleted', task_info, user['id'])
 
     return jsonify({'message': 'Task deleted successfully'}), 200
 
@@ -379,10 +479,10 @@ def update_task_status(task_id):
     if not data:
         return jsonify({'error': 'Request body required'}), 400
 
-    status = data.get('status')
-    if not status:
+    new_status = data.get('status')
+    if not new_status:
         return jsonify({'error': 'status is required'}), 400
-    if status not in ('TODO', 'IN_PROGRESS', 'DONE'):
+    if new_status not in ('TODO', 'IN_PROGRESS', 'DONE'):
         return jsonify({'error': 'status must be TODO, IN_PROGRESS, or DONE'}), 400
 
     # Check permission: assignee, leader, or admin
@@ -398,12 +498,42 @@ def update_task_status(task_id):
     if not can_update:
         return jsonify({'error': 'Not authorized to update this task'}), 403
 
-    task.status = status
+    old_status = task.status
+
+    # Handle timestamp tracking based on status transitions
+    if new_status == 'IN_PROGRESS' and old_status != 'IN_PROGRESS':
+        # Starting work - set started_at
+        task.started_at = datetime.utcnow()
+
+    if new_status == 'DONE' and old_status != 'DONE':
+        # Completing task - set completed_at
+        task.completed_at = datetime.utcnow()
+
+    if old_status == 'DONE' and new_status != 'DONE':
+        # Reopening task - clear completed_at
+        task.completed_at = None
+
+    if old_status == 'IN_PROGRESS' and new_status == 'TODO':
+        # Moving back to TODO - clear started_at
+        task.started_at = None
+
+    task.status = new_status
     task.save()
 
     token = get_auth_token()
     task_dict = task.to_dict()
     user_cache = build_user_cache_from_team(task.project_id, token)
+
+    # Publish task.updated event
+    publish_event('task', 'updated', {
+        'id': str(task.id),
+        'title': task.title,
+        'status': task.status,
+        'priority': task.priority,
+        'project_id': task.project_id,
+        'assignee_id': task.assignee_id
+    }, user['id'])
+
     return jsonify(enrich_task(task_dict, user_cache)), 200
 
 
@@ -428,12 +558,22 @@ def assign_task(task_id):
         return jsonify({'error': 'Request body required'}), 400
 
     assignee_id = data.get('assignee_id')
+    token = get_auth_token()
 
     # Validate assignee if provided
     if assignee_id:
-        token = get_auth_token()
         if not team_client.is_user_team_member(task.project_id, assignee_id, token):
             return jsonify({'error': 'User is not a team member'}), 400
+
+    # Track assigned_at timestamp changes
+    old_assignee = task.assignee_id
+
+    if assignee_id is None:
+        # Unassigning - clear assigned_at
+        task.assigned_at = None
+    elif old_assignee != assignee_id:
+        # New assignment or reassignment - update assigned_at
+        task.assigned_at = datetime.utcnow()
 
     task.assignee_id = assignee_id
     task.save()
@@ -544,6 +684,14 @@ def add_comment(task_id):
     )
     comment.save()
 
+    # Publish comment.created event
+    publish_event('comment', 'created', {
+        'id': str(comment.id),
+        'task_id': task_id,
+        'text': comment.text,
+        'author_id': comment.author_id
+    }, user['id'])
+
     token = get_auth_token()
     user_cache = build_user_cache_from_team(task.project_id, token)
     return jsonify(enrich_comment(comment.to_dict(), user_cache)), 201
@@ -575,7 +723,16 @@ def delete_comment(task_id, comment_id):
     if not can_delete:
         return jsonify({'error': 'Not authorized to delete this comment'}), 403
 
+    # Store comment info for event before deleting
+    comment_info = {
+        'id': str(comment.id),
+        'task_id': task_id
+    }
+
     comment.delete()
+
+    # Publish comment.deleted event
+    publish_event('comment', 'deleted', comment_info, user['id'])
 
     return jsonify({'message': 'Comment deleted successfully'}), 200
 
@@ -619,6 +776,224 @@ def internal_unassign_user_tasks(user_id):
             updated_count += 1
 
     return jsonify({'updated_count': updated_count}), 200
+
+
+# Metrics endpoint
+
+def calculate_team_metrics(tasks, team_id, team_name):
+    """Calculate aggregated metrics for a team."""
+    completed_tasks = [t for t in tasks if t.completed_at]
+
+    if not completed_tasks:
+        return {
+            'team_id': team_id,
+            'team_name': team_name,
+            'avg_cycle_time_hours': None,
+            'avg_active_time_hours': None,
+            'completed_count': 0,
+            'throughput_per_day': 0
+        }
+
+    cycle_times = []
+    active_times = []
+
+    for task in completed_tasks:
+        if task.assigned_at and task.completed_at:
+            delta = task.completed_at - task.assigned_at
+            cycle_times.append(delta.total_seconds() / 3600)
+
+        if task.started_at and task.completed_at:
+            delta = task.completed_at - task.started_at
+            active_times.append(delta.total_seconds() / 3600)
+        elif task.completed_at and not task.started_at:
+            # Task skipped IN_PROGRESS
+            active_times.append(0)
+
+    avg_cycle = round(sum(cycle_times) / len(cycle_times), 2) if cycle_times else None
+    avg_active = round(sum(active_times) / len(active_times), 2) if active_times else None
+
+    return {
+        'team_id': team_id,
+        'team_name': team_name,
+        'avg_cycle_time_hours': avg_cycle,
+        'avg_active_time_hours': avg_active,
+        'completed_count': len(completed_tasks),
+        'throughput_per_day': round(len(completed_tasks) / 30, 2)  # Default to 30 days
+    }
+
+
+def calculate_throughput_trend(tasks, days):
+    """Calculate daily task completion counts for trend chart."""
+    from collections import defaultdict
+    from datetime import timedelta
+
+    # Get completed tasks with completed_at
+    completed_tasks = [t for t in tasks if t.completed_at]
+
+    # Group by date
+    daily_counts = defaultdict(int)
+    for task in completed_tasks:
+        date_str = task.completed_at.strftime('%Y-%m-%d')
+        daily_counts[date_str] += 1
+
+    # Generate trend for last N days (max 90 for trend data)
+    trend_days = min(days, 90)
+    today = date.today()
+    trend = []
+
+    for i in range(trend_days - 1, -1, -1):
+        d = today - timedelta(days=i)
+        date_str = d.strftime('%Y-%m-%d')
+        trend.append({
+            'date': date_str,
+            'count': daily_counts.get(date_str, 0)
+        })
+
+    return trend
+
+
+@app.route('/metrics', methods=['GET'])
+@jwt_required
+def get_metrics():
+    """Get performance metrics for dashboard."""
+    user = get_current_user()
+    token = get_auth_token()
+
+    # Parse query parameters
+    days = request.args.get('days', 30, type=int)
+    team_id_filter = request.args.get('team_id')
+
+    # Validate days parameter
+    if days < 1 or days > 365:
+        return jsonify({'error': 'days must be between 1 and 365'}), 400
+
+    # Calculate date range
+    from datetime import timedelta
+    cutoff_date = datetime.utcnow() - timedelta(days=days)
+
+    # Get all completed tasks within the date range
+    query = {
+        'status': 'DONE',
+        'completed_at__gte': cutoff_date
+    }
+
+    all_tasks = list(Task.objects(**query))
+
+    # Get user's accessible teams
+    if user['is_admin']:
+        # Admin can see all teams
+        team_roles = user.get('team_roles', [])
+        # Also get teams from all projects in tasks
+        accessible_team_ids = set()
+        for t in all_tasks:
+            project = team_client.get_project(t.project_id, token)
+            if project:
+                accessible_team_ids.add(project.get('team_id'))
+    else:
+        # Non-admin can only see their teams
+        team_roles = user.get('team_roles', [])
+        accessible_team_ids = {tr['team_id'] for tr in team_roles}
+
+    # Filter by team_id if specified
+    if team_id_filter:
+        if team_id_filter not in accessible_team_ids and not user['is_admin']:
+            return jsonify({'error': 'Access denied to team'}), 403
+        accessible_team_ids = {team_id_filter}
+
+    # Group tasks by team
+    tasks_by_team = {}
+    project_team_cache = {}
+
+    for task in all_tasks:
+        project_id = task.project_id
+
+        # Get team_id for project (with caching)
+        if project_id not in project_team_cache:
+            project = team_client.get_project(project_id, token)
+            project_team_cache[project_id] = project.get('team_id') if project else None
+
+        team_id = project_team_cache[project_id]
+
+        if team_id and (user['is_admin'] or team_id in accessible_team_ids):
+            if team_id not in tasks_by_team:
+                tasks_by_team[team_id] = []
+            tasks_by_team[team_id].append(task)
+
+    # Calculate team metrics
+    team_metrics = []
+    for team_id, tasks in tasks_by_team.items():
+        # Get team name from Team Service
+        team_info = team_client.get_team(team_id, token)
+        team_name = team_info.get('name', f'Team {team_id}') if team_info else f'Team {team_id}'
+
+        metrics = calculate_team_metrics(tasks, team_id, team_name)
+        metrics['throughput_per_day'] = round(metrics['completed_count'] / days, 2)
+        team_metrics.append(metrics)
+
+    # Calculate assignee metrics
+    assignee_metrics = []
+    for team_id, tasks in tasks_by_team.items():
+        # Group by assignee
+        tasks_by_assignee = {}
+        for task in tasks:
+            if task.assignee_id:
+                if task.assignee_id not in tasks_by_assignee:
+                    tasks_by_assignee[task.assignee_id] = []
+                tasks_by_assignee[task.assignee_id].append(task)
+
+        team_info = team_client.get_team(team_id, token)
+        team_name = team_info.get('name', f'Team {team_id}') if team_info else f'Team {team_id}'
+
+        for assignee_id, assignee_tasks in tasks_by_assignee.items():
+            completed_tasks = [t for t in assignee_tasks if t.completed_at]
+
+            if not completed_tasks:
+                continue
+
+            cycle_times = []
+            active_times = []
+
+            for task in completed_tasks:
+                if task.assigned_at and task.completed_at:
+                    delta = task.completed_at - task.assigned_at
+                    cycle_times.append(delta.total_seconds() / 3600)
+
+                if task.started_at and task.completed_at:
+                    delta = task.completed_at - task.started_at
+                    active_times.append(delta.total_seconds() / 3600)
+                elif task.completed_at and not task.started_at:
+                    active_times.append(0)
+
+            avg_cycle = round(sum(cycle_times) / len(cycle_times), 2) if cycle_times else None
+            avg_active = round(sum(active_times) / len(active_times), 2) if active_times else None
+
+            # Get user name
+            user_name = get_user_name(assignee_id)
+
+            assignee_metrics.append({
+                'user_id': assignee_id,
+                'user_name': user_name,
+                'team_id': team_id,
+                'team_name': team_name,
+                'avg_cycle_time_hours': avg_cycle,
+                'avg_active_time_hours': avg_active,
+                'completed_count': len(completed_tasks)
+            })
+
+    # Calculate throughput trend (using all accessible tasks)
+    all_accessible_tasks = []
+    for tasks in tasks_by_team.values():
+        all_accessible_tasks.extend(tasks)
+
+    throughput_trend = calculate_throughput_trend(all_accessible_tasks, days)
+
+    return jsonify({
+        'team_metrics': team_metrics,
+        'assignee_metrics': assignee_metrics,
+        'throughput_trend': throughput_trend,
+        'period_days': days,
+        'generated_at': datetime.utcnow().isoformat() + 'Z'
+    }), 200
 
 
 # Health endpoint

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
 import { fetchTeams } from '../services/api.js';
 import { colors } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
@@ -13,6 +14,17 @@ const TeamsPage = () => {
   const [error, setError] = useState(null);
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
+  const { onEvent } = useLiveUpdateContext();
+
+  // Reload teams data
+  const reloadTeams = useCallback(async () => {
+    try {
+      const data = await fetchTeams();
+      setTeams(data);
+    } catch (err) {
+      console.error('Failed to reload teams:', err);
+    }
+  }, []);
 
   useEffect(() => {
     const loadTeams = async () => {
@@ -32,6 +44,27 @@ const TeamsPage = () => {
 
     loadTeams();
   }, [refreshUser]);
+
+  // Subscribe to live team, project, and member updates
+  useEffect(() => {
+    const unsubscribeTeam = onEvent('team', () => {
+      reloadTeams();
+    });
+
+    const unsubscribeProject = onEvent('project', () => {
+      reloadTeams();
+    });
+
+    const unsubscribeMember = onEvent('member', () => {
+      reloadTeams();
+    });
+
+    return () => {
+      unsubscribeTeam();
+      unsubscribeProject();
+      unsubscribeMember();
+    };
+  }, [onEvent, reloadTeams]);
 
   const handleTeamClick = (team) => {
     navigate(`/teams/${team.id}`);
