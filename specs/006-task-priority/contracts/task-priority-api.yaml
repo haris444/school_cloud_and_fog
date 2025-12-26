@@ -1,0 +1,191 @@
+openapi: 3.0.3
+info:
+  title: Task Priority API Changes
+  version: 1.0.0
+  description: API changes for task priority enhancement
+
+paths:
+  /:
+    get:
+      summary: List tasks with priority filter
+      description: Enhanced to support priority filtering
+      parameters:
+        - name: project_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [TODO, IN_PROGRESS, DONE]
+        - name: assignee_id
+          in: query
+          schema:
+            type: integer
+        - name: priority
+          in: query
+          description: NEW - Filter by priority level
+          schema:
+            type: string
+            enum: [LOW, MEDIUM, HIGH]
+        - name: overdue
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+
+    post:
+      summary: Create task with priority
+      description: Enhanced to accept priority field
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - project_id
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 2000
+                project_id:
+                  type: string
+                assignee_id:
+                  type: integer
+                due_date:
+                  type: string
+                  format: date
+                priority:
+                  type: string
+                  enum: [LOW, MEDIUM, HIGH]
+                  default: MEDIUM
+                  description: NEW - Task priority level
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+
+  /{taskId}:
+    put:
+      summary: Update task including priority
+      description: Enhanced to accept priority field
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+                due_date:
+                  type: string
+                  format: date
+                assignee_id:
+                  type: integer
+                priority:
+                  type: string
+                  enum: [LOW, MEDIUM, HIGH]
+                  description: NEW - Task priority level
+      responses:
+        '200':
+          description: Task updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+
+  /my-tasks:
+    get:
+      summary: Get my tasks with priority filter
+      description: Enhanced to support priority filtering
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [TODO, IN_PROGRESS, DONE]
+        - name: priority
+          in: query
+          description: NEW - Filter by priority level
+          schema:
+            type: string
+            enum: [LOW, MEDIUM, HIGH]
+        - name: overdue
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: List of user's tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+
+components:
+  schemas:
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, DONE]
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+          description: NEW - Task priority level
+        project_id:
+          type: string
+        assignee_id:
+          type: integer
+          nullable: true
+        created_by:
+          type: integer
+          description: NEW - User ID of task creator (immutable)
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        is_overdue:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time

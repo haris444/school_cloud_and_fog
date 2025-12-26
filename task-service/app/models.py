@@ -5,12 +5,15 @@ from mongoengine import Document, StringField, IntField, DateTimeField, DateFiel
 class Task(Document):
     """Task document for MongoDB."""
     STATUS_CHOICES = ('TODO', 'IN_PROGRESS', 'DONE')
+    PRIORITY_CHOICES = ('LOW', 'MEDIUM', 'HIGH')
 
     title = StringField(required=True, max_length=200)
     description = StringField(max_length=2000)
     status = StringField(default='TODO', choices=STATUS_CHOICES)
+    priority = StringField(default='MEDIUM', choices=PRIORITY_CHOICES)
     project_id = StringField(required=True)
     assignee_id = IntField()
+    created_by = IntField()
     due_date = DateField()
     created_at = DateTimeField(default=datetime.utcnow)
     updated_at = DateTimeField(default=datetime.utcnow)
@@ -21,7 +24,9 @@ class Task(Document):
             'project_id',
             'assignee_id',
             ('assignee_id', 'status'),
-            'due_date'
+            'due_date',
+            'priority',
+            ('project_id', 'priority')
         ]
     }
 
@@ -37,8 +42,10 @@ class Task(Document):
             'title': self.title,
             'description': self.description,
             'status': self.status,
+            'priority': self.priority,
             'project_id': self.project_id,
             'assignee_id': self.assignee_id,
+            'created_by': self.created_by,
             'due_date': self.due_date.isoformat() if self.due_date else None,
             'is_overdue': is_overdue,
             'created_at': self.created_at.isoformat() if self.created_at else None,
