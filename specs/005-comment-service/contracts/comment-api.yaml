@@ -1,0 +1,157 @@
+openapi: 3.0.3
+info:
+  title: Task Comments API
+  description: Comment endpoints for Task Service
+  version: 1.0.0
+
+servers:
+  - url: http://localhost/api/tasks
+    description: Via Nginx gateway
+  - url: http://localhost:5003
+    description: Direct task-service access
+
+paths:
+  /{taskId}/comments:
+    get:
+      summary: List comments for a task
+      description: Returns all comments for the specified task in chronological order (oldest first)
+      tags: [Comments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Task ID (MongoDB ObjectId)
+      responses:
+        '200':
+          description: List of comments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '401':
+          description: Not authenticated
+        '403':
+          description: Not authorized (not a team member)
+        '404':
+          description: Task not found
+
+    post:
+      summary: Add comment to task
+      description: Creates a new comment on the specified task
+      tags: [Comments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                  description: Comment text content
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          description: Invalid input (empty or too long text)
+        '401':
+          description: Not authenticated
+        '403':
+          description: Not authorized (not a team member)
+        '404':
+          description: Task not found
+
+  /{taskId}/comments/{commentId}:
+    delete:
+      summary: Delete a comment
+      description: |
+        Deletes the specified comment. Allowed for:
+        - Comment author (own comments)
+        - Team leader (any comment in their team)
+        - Admin (any comment)
+      tags: [Comments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Comment ID (MongoDB ObjectId)
+      responses:
+        '200':
+          description: Comment deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Comment deleted successfully
+        '401':
+          description: Not authenticated
+        '403':
+          description: Not authorized to delete this comment
+        '404':
+          description: Task or comment not found
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Comment ID (MongoDB ObjectId)
+          example: "507f1f77bcf86cd799439011"
+        task_id:
+          type: string
+          description: Parent task ID
+          example: "507f1f77bcf86cd799439012"
+        author_id:
+          type: integer
+          description: User ID of comment author
+          example: 1
+        text:
+          type: string
+          description: Comment content
+          example: "Making good progress on this task."
+        created_at:
+          type: string
+          format: date-time
+          description: When comment was created
+          example: "2025-12-26T14:30:00.000000"
