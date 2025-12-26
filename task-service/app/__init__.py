@@ -1,3 +1,5 @@
+import os
+import requests
 from datetime import datetime, date
 from flask import Flask, jsonify, request
 
@@ -10,6 +12,75 @@ app = Flask(__name__)
 
 # Initialize MongoDB
 init_db(app)
+
+
+# User name resolution helpers
+
+def get_user_service_url():
+    """Get User Service URL from environment."""
+    return os.environ.get('USER_SERVICE_URL', 'http://user-service:5000')
+
+
+def get_user_by_id(user_id):
+    """Get user details from User Service."""
+    url = f"{get_user_service_url()}/internal/users/{user_id}"
+    try:
+        response = requests.get(url, timeout=5)
+        if response.status_code == 200:
+            return response.json()
+        return None
+    except requests.RequestException:
+        return None
+
+
+def get_user_name(user_id, user_cache=None):
+    """Get user's display name. Uses cache if provided."""
+    if not user_id:
+        return None
+
+    # Check cache first
+    if user_cache and user_id in user_cache:
+        user = user_cache[user_id]
+        return user.get('full_name') or user.get('username') or f"User {user_id}"
+
+    # Fetch from user service
+    user = get_user_by_id(user_id)
+    if user:
+        first = user.get('first_name', '')
+        last = user.get('last_name', '')
+        full_name = f"{first} {last}".strip()
+        return full_name or user.get('username') or f"User {user_id}"
+
+    return f"User {user_id}"
+
+
+def enrich_task(task_dict, user_cache=None):
+    """Add assignee_name to task dictionary."""
+    if task_dict.get('assignee_id'):
+        task_dict['assignee_name'] = get_user_name(task_dict['assignee_id'], user_cache)
+    else:
+        task_dict['assignee_name'] = None
+    return task_dict
+
+
+def enrich_comment(comment_dict, user_cache=None):
+    """Add author_name to comment dictionary."""
+    if comment_dict.get('author_id'):
+        comment_dict['author_name'] = get_user_name(comment_dict['author_id'], user_cache)
+    else:
+        comment_dict['author_name'] = None
+    return comment_dict
+
+
+def build_user_cache_from_team(project_id, token=None):
+    """Build a user ID -> user dict cache from project's team members."""
+    members = team_client.get_project_team_members(project_id, token)
+    cache = {}
+    for member in members:
+        user_id = member.get('user_id') or member.get('id')
+        if user_id:
+            cache[user_id] = member
+    return cache
 
 
 def get_project_team_id(project_id):
@@ -100,7 +171,14 @@ def list_tasks():
                 accessible_tasks.append(task)
         tasks = accessible_tasks
 
-    return jsonify([t.to_dict() for t in tasks]), 200
+    token = get_auth_token()
+    result = []
+    for t in tasks:
+        task_dict = t.to_dict()
+        user_cache = build_user_cache_from_team(t.project_id, token)
+        result.append(enrich_task(task_dict, user_cache))
+
+    return jsonify(result), 200
 
 
 @app.route('/', methods=['POST'])
@@ -172,7 +250,9 @@ def create_task():
     )
     task.save()
 
-    return jsonify(task.to_dict()), 201
+    task_dict = task.to_dict()
+    user_cache = build_user_cache_from_team(project_id, token)
+    return jsonify(enrich_task(task_dict, user_cache)), 201
 
 
 @app.route('/<task_id>', methods=['GET'])
@@ -189,7 +269,10 @@ def get_task(task_id):
     if not can_user_access_project(task.project_id, user):
         return jsonify({'error': 'Access denied'}), 403
 
-    return jsonify(task.to_dict()), 200
+    token = get_auth_token()
+    task_dict = task.to_dict()
+    user_cache = build_user_cache_from_team(task.project_id, token)
+    return jsonify(enrich_task(task_dict, user_cache)), 200
 
 
 @app.route('/<task_id>', methods=['PUT'])
@@ -252,7 +335,10 @@ def update_task(task_id):
 
     task.save()
 
-    return jsonify(task.to_dict()), 200
+    token = get_auth_token()
+    task_dict = task.to_dict()
+    user_cache = build_user_cache_from_team(task.project_id, token)
+    return jsonify(enrich_task(task_dict, user_cache)), 200
 
 
 @app.route('/<task_id>', methods=['DELETE'])
@@ -315,7 +401,10 @@ def update_task_status(task_id):
     task.status = status
     task.save()
 
-    return jsonify(task.to_dict()), 200
+    token = get_auth_token()
+    task_dict = task.to_dict()
+    user_cache = build_user_cache_from_team(task.project_id, token)
+    return jsonify(enrich_task(task_dict, user_cache)), 200
 
 
 # Assign endpoint
@@ -349,7 +438,9 @@ def assign_task(task_id):
     task.assignee_id = assignee_id
     task.save()
 
-    return jsonify(task.to_dict()), 200
+    task_dict = task.to_dict()
+    user_cache = build_user_cache_from_team(task.project_id, token)
+    return jsonify(enrich_task(task_dict, user_cache)), 200
 
 
 # My tasks endpoint
@@ -386,7 +477,16 @@ def my_tasks():
     else:
         tasks = list(tasks)
 
-    return jsonify([t.to_dict() for t in tasks]), 200
+    token = get_auth_token()
+    result = []
+    project_caches = {}  # Cache per project to avoid repeated calls
+    for t in tasks:
+        if t.project_id not in project_caches:
+            project_caches[t.project_id] = build_user_cache_from_team(t.project_id, token)
+        task_dict = t.to_dict()
+        result.append(enrich_task(task_dict, project_caches[t.project_id]))
+
+    return jsonify(result), 200
 
 
 # Comment endpoints
@@ -406,7 +506,11 @@ def list_comments(task_id):
 
     comments = Comment.objects(task_id=task_id).order_by('created_at')
 
-    return jsonify([c.to_dict() for c in comments]), 200
+    token = get_auth_token()
+    user_cache = build_user_cache_from_team(task.project_id, token)
+    result = [enrich_comment(c.to_dict(), user_cache) for c in comments]
+
+    return jsonify(result), 200
 
 
 @app.route('/<task_id>/comments', methods=['POST'])
@@ -440,7 +544,9 @@ def add_comment(task_id):
     )
     comment.save()
 
-    return jsonify(comment.to_dict()), 201
+    token = get_auth_token()
+    user_cache = build_user_cache_from_team(task.project_id, token)
+    return jsonify(enrich_comment(comment.to_dict(), user_cache)), 201
 
 
 @app.route('/<task_id>/comments/<comment_id>', methods=['DELETE'])

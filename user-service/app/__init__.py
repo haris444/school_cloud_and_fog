@@ -193,8 +193,9 @@ def get_me():
     if not user:
         return jsonify({'error': 'User not found'}), 404
 
-    # Return user without password
+    # Return user without password, include fresh team_roles from database
     user_response = {k: v for k, v in user.items() if k != 'password'}
+    user_response['team_roles'] = get_user_team_roles(user['id'])
     return jsonify(user_response), 200
 
 

@@ -43,8 +43,9 @@ def list_teams():
     if user['is_admin']:
         teams = Team.objects.all()
     else:
-        # Get team IDs from JWT team_roles
-        team_ids = [role['team_id'] for role in user.get('team_roles', [])]
+        # Get fresh team roles from User Service (not from JWT which may be stale)
+        fresh_team_roles = user_client.get_user_team_roles(user['id'], token)
+        team_ids = [role['team_id'] for role in fresh_team_roles]
         teams = Team.objects(id__in=team_ids) if team_ids else []
 
     result = []

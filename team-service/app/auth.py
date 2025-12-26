@@ -2,11 +2,17 @@ import os
 from functools import wraps
 from flask import jsonify, request
 import jwt
+import requests
 
 
 def get_jwt_secret():
     """Get JWT secret key from environment."""
     return os.environ.get('JWT_SECRET_KEY', 'dev-secret-key')
+
+
+def get_user_service_url():
+    """Get User Service URL from environment."""
+    return os.environ.get('USER_SERVICE_URL', 'http://user-service:5000')
 
 
 def decode_token():
@@ -40,14 +46,32 @@ def get_current_user():
     }
 
 
+def get_fresh_team_roles(user_id):
+    """Get fresh team roles from User Service."""
+    token = request.headers.get('Authorization', '')[7:]
+    url = f"{get_user_service_url()}/{user_id}/teams"
+    try:
+        response = requests.get(url, headers={
+            'Authorization': f'Bearer {token}'
+        }, timeout=5)
+        if response.status_code == 200:
+            return response.json()
+        return []
+    except requests.RequestException:
+        return []
+
+
 def get_user_role_in_team(team_id):
-    """Get the current user's role in a specific team."""
+    """Get the current user's role in a specific team (from fresh data)."""
     user = get_current_user()
     if not user:
         return None
 
+    # Fetch fresh team roles from User Service
+    fresh_roles = get_fresh_team_roles(user['id'])
+
     team_id_str = str(team_id)
-    for role in user.get('team_roles', []):
+    for role in fresh_roles:
         if role.get('team_id') == team_id_str:
             return role.get('role')
     return None

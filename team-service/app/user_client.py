@@ -79,3 +79,17 @@ def get_team_members(team_id, token):
         return []
     except requests.RequestException:
         return []
+
+
+def get_user_team_roles(user_id, token):
+    """Get fresh team roles for a user via User Service."""
+    url = f"{get_user_service_url()}/{user_id}/teams"
+    try:
+        response = requests.get(url, headers={
+            'Authorization': f'Bearer {token}'
+        }, timeout=5)
+        if response.status_code == 200:
+            return response.json()
+        return []
+    except requests.RequestException:
+        return []

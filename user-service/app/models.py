@@ -247,9 +247,11 @@ def get_users_by_team(team_id):
     conn.close()
     return [{
         'id': row[0],
+        'user_id': row[0],  # Alias for frontend compatibility
         'username': row[1],
         'first_name': row[2],
         'last_name': row[3],
+        'full_name': f"{row[2] or ''} {row[3] or ''}".strip() or row[1],
         'role': row[4]
     } for row in rows]
 

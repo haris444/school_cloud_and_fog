@@ -8,6 +8,12 @@ export default defineConfig({
     port: 3000,
     watch: {
       usePolling: true
+    },
+    proxy: {
+      '/api': {
+        target: 'http://nginx:80',
+        changeOrigin: true
+      }
     }
   }
 })
