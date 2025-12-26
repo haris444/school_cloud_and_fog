@@ -1,42 +1,267 @@
 import os
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
+
+from .db import get_db_connection, init_db
+from .auth import init_jwt, create_user_token, get_current_user, jwt_required_custom, admin_required
+from .seed import seed_admin
+from .models import (
+    create_user, get_user_by_id, get_user_by_username, get_user_by_email,
+    get_all_users, update_user_active_status, update_user_admin_status,
+    delete_user, count_admins, verify_password, is_valid_email, is_valid_username,
+    get_user_team_roles, get_users_by_team
+)
 
 app = Flask(__name__)
 
+# Initialize JWT
+init_jwt(app)
 
-@app.route('/')
-def hello():
-    return jsonify({"message": "Hello from User Service"})
+# Initialize database and seed admin on first request
+_initialized = False
 
 
+@app.before_request
+def initialize():
+    global _initialized
+    if not _initialized:
+        init_db()
+        seed_admin()
+        _initialized = True
+
+
+# Health endpoint
 @app.route('/health')
 def health():
     db_status = "disconnected"
     db_error = None
-
     try:
-        import psycopg2
-        conn = psycopg2.connect(
-            host=os.environ.get('POSTGRES_HOST', 'postgres'),
-            database=os.environ.get('POSTGRES_DB', 'pms_users'),
-            user=os.environ.get('POSTGRES_USER', 'pms_user'),
-            password=os.environ.get('POSTGRES_PASSWORD', 'pms_password')
-        )
-        cursor = conn.cursor()
-        cursor.execute('SELECT version();')
-        cursor.close()
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute('SELECT 1')
+        cur.close()
         conn.close()
         db_status = "connected"
     except Exception as e:
         db_error = str(e)
 
     status = "ok" if db_status == "connected" else "error"
-    response = {
-        "status": status,
-        "service": "user-service",
-        "database": db_status
-    }
+    response = {"status": status, "service": "user-service", "database": db_status}
     if db_error:
         response["error"] = db_error
-
     return jsonify(response), 200 if status == "ok" else 503
+
+
+# US1: User Registration and Login
+
+@app.route('/signup', methods=['POST'])
+def signup():
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    # Validate required fields
+    required = ['username', 'email', 'password', 'first_name', 'last_name']
+    for field in required:
+        if not data.get(field):
+            return jsonify({'error': f'{field} is required'}), 400
+
+    username = data['username'].strip()
+    email = data['email'].strip().lower()
+    password = data['password']
+    first_name = data['first_name'].strip()
+    last_name = data['last_name'].strip()
+
+    # Validate username format
+    if not is_valid_username(username):
+        return jsonify({'error': 'Username must be 3-50 characters, alphanumeric and underscores only'}), 400
+
+    # Validate email format
+    if not is_valid_email(email):
+        return jsonify({'error': 'Invalid email format'}), 400
+
+    # Validate password length
+    if len(password) < 6:
+        return jsonify({'error': 'Password must be at least 6 characters'}), 400
+
+    # Check username uniqueness
+    if get_user_by_username(username):
+        return jsonify({'error': 'Username already exists'}), 409
+
+    # Check email uniqueness
+    if get_user_by_email(email):
+        return jsonify({'error': 'Email already exists'}), 409
+
+    # Create user (inactive by default, pending admin approval)
+    user = create_user(username, email, password, first_name, last_name)
+    return jsonify(user), 201
+
+
+@app.route('/login', methods=['POST'])
+def login():
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    username = data.get('username', '').strip()
+    password = data.get('password', '')
+
+    if not username or not password:
+        return jsonify({'error': 'Username and password required'}), 400
+
+    # Try to find user by username or email
+    user = get_user_by_username(username)
+    if not user:
+        user = get_user_by_email(username.lower())
+
+    if not user or not verify_password(user, password):
+        return jsonify({'error': 'Invalid credentials'}), 401
+
+    # Check if user is active
+    if not user['is_active']:
+        return jsonify({'error': 'Account is pending approval'}), 401
+
+    # Create token
+    token = create_user_token(user)
+
+    # Return token and user info (without password)
+    user_response = {k: v for k, v in user.items() if k != 'password'}
+    return jsonify({'access_token': token, 'user': user_response}), 200
+
+
+# US2: Admin User Approval Workflow
+
+@app.route('/', methods=['GET'])
+@admin_required
+def list_users():
+    users = get_all_users()
+    return jsonify(users), 200
+
+
+@app.route('/<int:user_id>/activate', methods=['PUT'])
+@admin_required
+def activate_user(user_id):
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    updated = update_user_active_status(user_id, True)
+    return jsonify(updated), 200
+
+
+@app.route('/<int:user_id>/deactivate', methods=['PUT'])
+@admin_required
+def deactivate_user(user_id):
+    current_user = get_current_user()
+
+    # Prevent self-deactivation
+    if current_user['id'] == user_id:
+        return jsonify({'error': 'Cannot deactivate yourself'}), 400
+
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    updated = update_user_active_status(user_id, False)
+    return jsonify(updated), 200
+
+
+@app.route('/<int:user_id>/admin', methods=['PUT'])
+@admin_required
+def toggle_admin(user_id):
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    new_admin_status = not user['is_admin']
+
+    # Prevent removing last admin
+    if user['is_admin'] and not new_admin_status:
+        if count_admins() <= 1:
+            return jsonify({'error': 'Cannot remove the last admin'}), 400
+
+    updated = update_user_admin_status(user_id, new_admin_status)
+    return jsonify(updated), 200
+
+
+# US3: User Profile Management
+
+@app.route('/me', methods=['GET'])
+@jwt_required_custom
+def get_me():
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    # Return user without password
+    user_response = {k: v for k, v in user.items() if k != 'password'}
+    return jsonify(user_response), 200
+
+
+@app.route('/<int:user_id>/teams', methods=['GET'])
+@jwt_required_custom
+def get_user_teams(user_id):
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    team_roles = get_user_team_roles(user_id)
+    return jsonify(team_roles), 200
+
+
+# US4: Admin User Management
+
+@app.route('/<int:user_id>', methods=['GET'])
+@jwt_required_custom
+def get_user(user_id):
+    current_user = get_current_user()
+
+    # Allow if admin or viewing own profile
+    if not current_user['is_admin'] and current_user['id'] != user_id:
+        # Check if current user is a team leader in any team with the target user
+        current_roles = get_user_team_roles(current_user['id'])
+        target_roles = get_user_team_roles(user_id)
+
+        is_leader_of_user = False
+        for cr in current_roles:
+            if cr['role'] == 'LEADER':
+                for tr in target_roles:
+                    if cr['team_id'] == tr['team_id']:
+                        is_leader_of_user = True
+                        break
+            if is_leader_of_user:
+                break
+
+        if not is_leader_of_user:
+            return jsonify({'error': 'Access denied'}), 403
+
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    # Return user without password
+    user_response = {k: v for k, v in user.items() if k != 'password'}
+    return jsonify(user_response), 200
+
+
+@app.route('/<int:user_id>', methods=['DELETE'])
+@admin_required
+def delete_user_endpoint(user_id):
+    user = get_user_by_id(user_id)
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    current_user = get_current_user()
+
+    # Prevent self-deletion
+    if current_user['id'] == user_id:
+        return jsonify({'error': 'Cannot delete yourself'}), 400
+
+    delete_user(user_id)
+    return jsonify({'message': 'User deleted successfully'}), 200
+
+
+@app.route('/team/<team_id>', methods=['GET'])
+@jwt_required_custom
+def get_team_users(team_id):
+    users = get_users_by_team(team_id)
+    return jsonify(users), 200
