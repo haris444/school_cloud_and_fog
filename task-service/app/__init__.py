@@ -2,7 +2,7 @@ from datetime import datetime, date
 from flask import Flask, jsonify, request
 
 from .db import init_db, get_client
-from .models import Task
+from .models import Task, Comment
 from .auth import jwt_required, admin_required, get_current_user, get_auth_token, get_user_role_in_team
 from . import team_client
 
@@ -249,6 +249,9 @@ def delete_task(task_id):
     if not is_user_leader_for_project(task.project_id, user):
         return jsonify({'error': 'Team leader access required'}), 403
 
+    # Cascade delete comments
+    Comment.objects(task_id=task_id).delete()
+
     task.delete()
 
     return jsonify({'message': 'Task deleted successfully'}), 200
@@ -361,11 +364,102 @@ def my_tasks():
     return jsonify([t.to_dict() for t in tasks]), 200
 
 
+# Comment endpoints
+
+@app.route('/<task_id>/comments', methods=['GET'])
+@jwt_required
+def list_comments(task_id):
+    """List comments for a task."""
+    user = get_current_user()
+
+    task = Task.objects(id=task_id).first()
+    if not task:
+        return jsonify({'error': 'Task not found'}), 404
+
+    if not can_user_access_project(task.project_id, user):
+        return jsonify({'error': 'Access denied'}), 403
+
+    comments = Comment.objects(task_id=task_id).order_by('created_at')
+
+    return jsonify([c.to_dict() for c in comments]), 200
+
+
+@app.route('/<task_id>/comments', methods=['POST'])
+@jwt_required
+def add_comment(task_id):
+    """Add a comment to a task."""
+    user = get_current_user()
+
+    task = Task.objects(id=task_id).first()
+    if not task:
+        return jsonify({'error': 'Task not found'}), 404
+
+    if not can_user_access_project(task.project_id, user):
+        return jsonify({'error': 'Access denied'}), 403
+
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    text = data.get('text', '').strip() if data.get('text') else ''
+
+    if not text:
+        return jsonify({'error': 'text is required'}), 400
+    if len(text) > 2000:
+        return jsonify({'error': 'text must be at most 2000 characters'}), 400
+
+    comment = Comment(
+        task_id=task_id,
+        author_id=user['id'],
+        text=text
+    )
+    comment.save()
+
+    return jsonify(comment.to_dict()), 201
+
+
+@app.route('/<task_id>/comments/<comment_id>', methods=['DELETE'])
+@jwt_required
+def delete_comment(task_id, comment_id):
+    """Delete a comment (author, leader, or admin)."""
+    user = get_current_user()
+
+    task = Task.objects(id=task_id).first()
+    if not task:
+        return jsonify({'error': 'Task not found'}), 404
+
+    comment = Comment.objects(id=comment_id, task_id=task_id).first()
+    if not comment:
+        return jsonify({'error': 'Comment not found'}), 404
+
+    can_delete = False
+
+    if user['is_admin']:
+        can_delete = True
+    elif comment.author_id == user['id']:
+        can_delete = True
+    elif is_user_leader_for_project(task.project_id, user):
+        can_delete = True
+
+    if not can_delete:
+        return jsonify({'error': 'Not authorized to delete this comment'}), 403
+
+    comment.delete()
+
+    return jsonify({'message': 'Comment deleted successfully'}), 200
+
+
 # Internal endpoints for cross-service communication
 
 @app.route('/internal/tasks/project/<project_id>', methods=['DELETE'])
 def internal_delete_project_tasks(project_id):
     """Delete all tasks for a project (called by Team Service on project delete)."""
+    # First delete all comments for tasks in this project
+    tasks = Task.objects(project_id=project_id)
+    for task in tasks:
+        Comment.objects(task_id=str(task.id)).delete()
+
+    # Then delete the tasks
     result = Task.objects(project_id=project_id).delete()
 
     return jsonify({'deleted_count': result}), 200

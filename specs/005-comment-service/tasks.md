@@ -19,7 +19,7 @@
 
 **Purpose**: No setup required - extending existing Task Service
 
-- [ ] T001 Verify task-service is running and healthy via http://localhost:5003/health
+- [x] T001 Verify task-service is running and healthy via http://localhost:5003/health
 
 ---
 
@@ -29,8 +29,8 @@
 
 **CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T002 Add Comment document model to task-service/app/models.py with fields: task_id, author_id, text, created_at
-- [ ] T003 Add indexes for task_id, author_id, created_at to Comment model in task-service/app/models.py
+- [x] T002 Add Comment document model to task-service/app/models.py with fields: task_id, author_id, text, created_at
+- [x] T003 Add indexes for task_id, author_id, created_at to Comment model in task-service/app/models.py
 
 **Checkpoint**: Comment model ready - user story implementation can begin
 
@@ -44,11 +44,11 @@
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] Implement POST /{taskId}/comments endpoint in task-service/app/__init__.py
-- [ ] T005 [US1] Add task existence validation for comment creation in task-service/app/__init__.py
-- [ ] T006 [US1] Add team membership check (user must have access to task's project) in task-service/app/__init__.py
-- [ ] T007 [US1] Add text validation (1-2000 characters) for comments in task-service/app/__init__.py
-- [ ] T008 [US1] Verify comment creation works via direct service access (port 5003)
+- [x] T004 [US1] Implement POST /{taskId}/comments endpoint in task-service/app/__init__.py
+- [x] T005 [US1] Add task existence validation for comment creation in task-service/app/__init__.py
+- [x] T006 [US1] Add team membership check (user must have access to task's project) in task-service/app/__init__.py
+- [x] T007 [US1] Add text validation (1-2000 characters) for comments in task-service/app/__init__.py
+- [x] T008 [US1] Verify comment creation works via direct service access (port 5003)
 
 **Checkpoint**: Users can add comments to tasks. MVP complete.
 
@@ -62,11 +62,11 @@
 
 ### Implementation for User Story 2
 
-- [ ] T009 [US2] Implement GET /{taskId}/comments endpoint in task-service/app/__init__.py
-- [ ] T010 [US2] Add task existence validation for comment listing in task-service/app/__init__.py
-- [ ] T011 [US2] Add team membership check for viewing comments in task-service/app/__init__.py
-- [ ] T012 [US2] Return comments sorted by created_at ascending (oldest first) in task-service/app/__init__.py
-- [ ] T013 [US2] Verify comment listing works with multiple comments
+- [x] T009 [US2] Implement GET /{taskId}/comments endpoint in task-service/app/__init__.py
+- [x] T010 [US2] Add task existence validation for comment listing in task-service/app/__init__.py
+- [x] T011 [US2] Add team membership check for viewing comments in task-service/app/__init__.py
+- [x] T012 [US2] Return comments sorted by created_at ascending (oldest first) in task-service/app/__init__.py
+- [x] T013 [US2] Verify comment listing works with multiple comments
 
 **Checkpoint**: Users can view comments on tasks they have access to.
 
@@ -80,10 +80,10 @@
 
 ### Implementation for User Story 3
 
-- [ ] T014 [US3] Implement DELETE /{taskId}/comments/{commentId} endpoint in task-service/app/__init__.py
-- [ ] T015 [US3] Add comment existence validation in task-service/app/__init__.py
-- [ ] T016 [US3] Add author check (user can only delete own comments) in task-service/app/__init__.py
-- [ ] T017 [US3] Verify own comment deletion works
+- [x] T014 [US3] Implement DELETE /{taskId}/comments/{commentId} endpoint in task-service/app/__init__.py
+- [x] T015 [US3] Add comment existence validation in task-service/app/__init__.py
+- [x] T016 [US3] Add author check (user can only delete own comments) in task-service/app/__init__.py
+- [x] T017 [US3] Verify own comment deletion works
 
 **Checkpoint**: Users can delete their own comments.
 
@@ -97,10 +97,10 @@
 
 ### Implementation for User Story 4
 
-- [ ] T018 [US4] Extend DELETE endpoint to allow team leaders to delete any comment in task-service/app/__init__.py
-- [ ] T019 [US4] Extend DELETE endpoint to allow admins to delete any comment in task-service/app/__init__.py
-- [ ] T020 [US4] Verify leader can delete any comment in their team
-- [ ] T021 [US4] Verify admin can delete any comment across all teams
+- [x] T018 [US4] Extend DELETE endpoint to allow team leaders to delete any comment in task-service/app/__init__.py
+- [x] T019 [US4] Extend DELETE endpoint to allow admins to delete any comment in task-service/app/__init__.py
+- [x] T020 [US4] Verify leader can delete any comment in their team
+- [x] T021 [US4] Verify admin can delete any comment across all teams
 
 **Checkpoint**: Leaders and admins can moderate comments.
 
@@ -110,10 +110,10 @@
 
 **Purpose**: Cascade operations and final validation
 
-- [ ] T022 Add cascade delete for comments when task is deleted in task-service/app/__init__.py (update delete_task function)
-- [ ] T023 Verify cascade delete works (delete task → comments deleted)
-- [ ] T024 Verify all comment endpoints work via Nginx gateway (http://localhost/api/tasks/{taskId}/comments)
-- [ ] T025 Run quickstart.md validation scenarios
+- [x] T022 Add cascade delete for comments when task is deleted in task-service/app/__init__.py (update delete_task function)
+- [x] T023 Verify cascade delete works (delete task → comments deleted)
+- [x] T024 Verify all comment endpoints work via Nginx gateway (http://localhost/api/tasks/{taskId}/comments)
+- [x] T025 Run quickstart.md validation scenarios
 
 ---
 
