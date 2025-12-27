@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
 import { fetchTask, fetchComments, addComment, deleteComment, updateTaskStatus, updateTask, fetchProject, fetchTeam } from '../services/api.js';
 import { colors, getStatusColor, getPriorityColor } from '../config/colors.js';
+import { containerNarrow, backLink, buttonPrimary } from '../styles/shared.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -184,12 +185,6 @@ const TaskDetailPage = () => {
   };
 
   // Styles
-  const containerStyle = {
-    padding: '24px',
-    maxWidth: '900px',
-    margin: '0 auto'
-  };
-
   const headerStyle = {
     display: 'flex',
     justifyContent: 'space-between',
@@ -201,14 +196,6 @@ const TaskDetailPage = () => {
 
   const titleContainerStyle = {
     flex: 1
-  };
-
-  const backLinkStyle = {
-    color: colors.primary,
-    textDecoration: 'none',
-    fontSize: '14px',
-    marginBottom: '8px',
-    display: 'inline-block'
   };
 
   const titleStyle = {
@@ -294,15 +281,10 @@ const TaskDetailPage = () => {
   };
 
   const editButtonStyle = {
-    backgroundColor: colors.primary,
-    color: '#ffffff',
-    border: 'none',
+    ...buttonPrimary,
     borderRadius: '8px',
     padding: '10px 20px',
-    fontSize: '14px',
-    fontWeight: 600,
-    cursor: 'pointer',
-    transition: 'background-color 0.2s ease'
+    fontWeight: 600
   };
 
   const actionsStyle = {
@@ -314,7 +296,7 @@ const TaskDetailPage = () => {
 
   if (loading) {
     return (
-      <div style={containerStyle}>
+      <div style={containerNarrow}>
         <LoadingSpinner size="lg" />
       </div>
     );
@@ -322,15 +304,15 @@ const TaskDetailPage = () => {
 
   if (!task) {
     return (
-      <div style={containerStyle}>
+      <div style={containerNarrow}>
         <ErrorMessage message="Task not found" />
-        <Link to="/my-tasks" style={backLinkStyle}>Back to My Tasks</Link>
+        <Link to="/my-tasks" style={backLink}>Back to My Tasks</Link>
       </div>
     );
   }
 
   return (
-    <div style={containerStyle}>
+    <div style={containerNarrow}>
       {error && (
         <ErrorMessage message={error} onDismiss={() => setError(null)} />
       )}
@@ -338,7 +320,7 @@ const TaskDetailPage = () => {
       {/* Header */}
       <div style={headerStyle}>
         <div style={titleContainerStyle}>
-          <Link to="/my-tasks" style={backLinkStyle}>
+          <Link to="/my-tasks" style={backLink}>
             &larr; Back to Tasks
           </Link>
           <h1 style={titleStyle}>

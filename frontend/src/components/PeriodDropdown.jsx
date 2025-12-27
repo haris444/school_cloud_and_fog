@@ -1,4 +1,4 @@
-import { colors } from '../config/colors.js';
+import { select } from '../styles/shared.js';
 
 const periodOptions = [
   { value: 7, label: 'Last 7 days' },
@@ -10,14 +10,10 @@ const periodOptions = [
 
 const PeriodDropdown = ({ value, onChange, disabled = false }) => {
   const selectStyle = {
+    ...select,
     padding: '6px 12px',
     fontSize: '13px',
-    border: `1px solid ${colors.border}`,
-    borderRadius: '6px',
-    backgroundColor: colors.surface,
-    color: colors.text,
     cursor: disabled ? 'not-allowed' : 'pointer',
-    outline: 'none',
     opacity: disabled ? 0.6 : 1,
   };
 

@@ -1,14 +1,7 @@
 import { colors } from '../config/colors.js';
+import { card } from '../styles/shared.js';
 
 const TeamCard = ({ team, onClick }) => {
-  const cardStyle = {
-    backgroundColor: colors.surface,
-    border: `1px solid ${colors.border}`,
-    borderRadius: '8px',
-    padding: '20px',
-    cursor: 'pointer',
-    transition: 'box-shadow 0.2s, transform 0.2s',
-  };
 
   const handleMouseEnter = (e) => {
     e.currentTarget.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.1)';
@@ -46,7 +39,7 @@ const TeamCard = ({ team, onClick }) => {
 
   return (
     <div
-      style={cardStyle}
+      style={card}
       onClick={() => onClick(team)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}

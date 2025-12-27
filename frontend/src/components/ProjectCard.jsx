@@ -1,15 +1,12 @@
 import { colors } from '../config/colors.js';
+import { card, cardHeader } from '../styles/shared.js';
 
 const ProjectCard = ({ project, onClick }) => {
   const isOrphaned = project.is_orphaned || !project.team_id;
 
   const cardStyle = {
-    backgroundColor: colors.surface,
+    ...card,
     border: `1px solid ${isOrphaned ? '#f59e0b' : colors.border}`,
-    borderRadius: '8px',
-    padding: '20px',
-    cursor: 'pointer',
-    transition: 'box-shadow 0.2s, transform 0.2s',
   };
 
   const handleMouseEnter = (e) => {
@@ -23,9 +20,7 @@ const ProjectCard = ({ project, onClick }) => {
   };
 
   const headerStyle = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    ...cardHeader,
     marginBottom: '8px',
   };
 

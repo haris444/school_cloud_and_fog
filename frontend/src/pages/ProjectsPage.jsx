@@ -1,94 +1,42 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
+import { useAsync } from '../hooks/useAsync.js';
 import { fetchAllProjects } from '../services/api.js';
 import { colors } from '../config/colors.js';
-import LoadingSpinner from '../components/LoadingSpinner.jsx';
-import ErrorMessage from '../components/ErrorMessage.jsx';
+import { grid } from '../styles/shared.js';
+import PageWrapper from '../components/PageWrapper.jsx';
 import ProjectCard from '../components/ProjectCard.jsx';
 
 const ProjectsPage = () => {
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const navigate = useNavigate();
   const { user } = useAuth();
   const { onEvent } = useLiveUpdateContext();
 
-  // Reload projects data
-  const reloadProjects = useCallback(async () => {
-    try {
-      const data = await fetchAllProjects();
-      setProjects(data.projects || []);
-    } catch (err) {
-      console.error('Failed to reload projects:', err);
-    }
-  }, []);
-
-  useEffect(() => {
-    const loadProjects = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const data = await fetchAllProjects();
-        setProjects(data.projects || []);
-      } catch (err) {
-        setError(err.message || 'Failed to load projects');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadProjects();
-  }, []);
+  // Load all projects
+  const { data: projectsData, loading, error, refetch } = useAsync(() => fetchAllProjects(), []);
+  const projects = projectsData?.projects || [];
 
   // Subscribe to live project and team updates
   useEffect(() => {
     const unsubscribeProject = onEvent('project', () => {
-      reloadProjects();
+      refetch();
     });
 
     const unsubscribeTeam = onEvent('team', () => {
       // Reload when team deleted (projects become orphaned)
-      reloadProjects();
+      refetch();
     });
 
     return () => {
       unsubscribeProject();
       unsubscribeTeam();
     };
-  }, [onEvent, reloadProjects]);
+  }, [onEvent, refetch]);
 
   const handleProjectClick = (project) => {
     navigate(`/projects/${project.id}`);
-  };
-
-  const pageStyle = {
-    maxWidth: '1200px',
-    margin: '0 auto',
-  };
-
-  const headerStyle = {
-    marginBottom: '24px',
-  };
-
-  const titleStyle = {
-    fontSize: '28px',
-    fontWeight: 600,
-    color: colors.text,
-    marginBottom: '8px',
-  };
-
-  const subtitleStyle = {
-    fontSize: '14px',
-    color: colors.textSecondary,
-  };
-
-  const gridStyle = {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-    gap: '20px',
   };
 
   const emptyStateStyle = {
@@ -107,29 +55,13 @@ const ProjectsPage = () => {
   // Count orphaned projects for admin info
   const orphanedCount = projects.filter(p => p.is_orphaned).length;
 
-  if (loading) {
-    return (
-      <div style={pageStyle}>
-        <LoadingSpinner size="lg" />
-      </div>
-    );
-  }
+  // Build subtitle based on user role
+  const subtitleText = user?.is_admin
+    ? `All projects across teams${orphanedCount > 0 ? ` (${orphanedCount} orphaned)` : ''}`
+    : 'Projects from your teams';
 
   return (
-    <div style={pageStyle}>
-      <div style={headerStyle}>
-        <h1 style={titleStyle}>Projects</h1>
-        <p style={subtitleStyle}>
-          {user?.is_admin
-            ? `All projects across teams${orphanedCount > 0 ? ` (${orphanedCount} orphaned)` : ''}`
-            : 'Projects from your teams'}
-        </p>
-      </div>
-
-      {error && (
-        <ErrorMessage message={error} onDismiss={() => setError(null)} />
-      )}
-
+    <PageWrapper loading={loading} error={error} title="Projects" subtitle={subtitleText}>
       {projects.length === 0 ? (
         <div style={emptyStateStyle}>
           <h3 style={emptyTitleStyle}>No projects found</h3>
@@ -140,7 +72,7 @@ const ProjectsPage = () => {
           </p>
         </div>
       ) : (
-        <div style={gridStyle}>
+        <div style={grid}>
           {projects.map((project) => (
             <ProjectCard
               key={project.id}
@@ -150,7 +82,7 @@ const ProjectsPage = () => {
           ))}
         </div>
       )}
-    </div>
+    </PageWrapper>
   );
 };
 

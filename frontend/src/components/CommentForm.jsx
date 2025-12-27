@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { colors } from '../config/colors.js';
+import {
+  textarea,
+  buttonPrimary
+} from '../styles/shared.js';
 
 const CommentForm = ({ onSubmit, disabled }) => {
   const [content, setContent] = useState('');
@@ -12,7 +16,7 @@ const CommentForm = ({ onSubmit, disabled }) => {
     }
   };
 
-  // Styles
+  // Component-specific styles
   const formStyle = {
     display: 'flex',
     flexDirection: 'column',
@@ -20,27 +24,18 @@ const CommentForm = ({ onSubmit, disabled }) => {
   };
 
   const textareaStyle = {
-    width: '100%',
-    minHeight: '100px',
+    ...textarea,
     padding: '12px',
-    fontSize: '14px',
-    fontFamily: 'inherit',
-    border: `1px solid ${colors.border}`,
     borderRadius: '8px',
-    resize: 'vertical',
-    outline: 'none',
-    transition: 'border-color 0.2s ease',
-    boxSizing: 'border-box'
+    transition: 'border-color 0.2s ease'
   };
 
   const buttonStyle = {
+    ...buttonPrimary,
     alignSelf: 'flex-end',
     backgroundColor: disabled ? colors.textMuted : colors.primary,
-    color: '#ffffff',
-    border: 'none',
     borderRadius: '8px',
     padding: '10px 20px',
-    fontSize: '14px',
     fontWeight: 600,
     cursor: disabled ? 'not-allowed' : 'pointer',
     transition: 'background-color 0.2s ease',

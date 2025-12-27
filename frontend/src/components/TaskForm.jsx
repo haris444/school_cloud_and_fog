@@ -1,5 +1,17 @@
 import { useState, useEffect } from 'react';
 import { colors } from '../config/colors.js';
+import {
+  formGroup,
+  label,
+  input,
+  textarea,
+  select,
+  inputError,
+  errorText,
+  buttonBase,
+  buttonPrimary,
+  buttonCancel
+} from '../styles/shared.js';
 
 const TaskForm = ({ onSubmit, onCancel, initialData, teamMembers }) => {
   const [formData, setFormData] = useState({
@@ -71,7 +83,7 @@ const TaskForm = ({ onSubmit, onCancel, initialData, teamMembers }) => {
     }
   };
 
-  // Styles
+  // Component-specific styles
   const formStyle = {
     backgroundColor: colors.surface,
     borderRadius: '12px',
@@ -81,49 +93,35 @@ const TaskForm = ({ onSubmit, onCancel, initialData, teamMembers }) => {
   };
 
   const formGroupStyle = {
+    ...formGroup,
     marginBottom: '20px'
   };
 
   const labelStyle = {
-    display: 'block',
-    fontSize: '14px',
-    fontWeight: 500,
-    color: colors.text,
+    ...label,
     marginBottom: '6px'
   };
 
   const inputStyle = {
-    width: '100%',
-    padding: '10px 12px',
-    fontSize: '14px',
-    border: `1px solid ${colors.border}`,
-    borderRadius: '6px',
-    outline: 'none',
-    boxSizing: 'border-box',
+    ...input,
     transition: 'border-color 0.2s ease'
   };
 
   const inputErrorStyle = {
     ...inputStyle,
-    borderColor: colors.error
+    ...inputError
   };
 
   const textareaStyle = {
-    ...inputStyle,
-    minHeight: '100px',
-    resize: 'vertical'
+    ...textarea,
+    transition: 'border-color 0.2s ease'
   };
 
   const selectStyle = {
-    ...inputStyle,
-    cursor: 'pointer',
-    backgroundColor: colors.surface
-  };
-
-  const errorTextStyle = {
-    color: colors.error,
-    fontSize: '12px',
-    marginTop: '4px'
+    ...select,
+    width: '100%',
+    padding: '10px 12px',
+    transition: 'border-color 0.2s ease'
   };
 
   const buttonContainerStyle = {
@@ -133,27 +131,18 @@ const TaskForm = ({ onSubmit, onCancel, initialData, teamMembers }) => {
     marginTop: '24px'
   };
 
-  const buttonBaseStyle = {
-    padding: '10px 20px',
-    fontSize: '14px',
-    fontWeight: 500,
-    borderRadius: '6px',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
-    border: 'none'
-  };
-
   const primaryButtonStyle = {
-    ...buttonBaseStyle,
-    backgroundColor: colors.primary,
-    color: '#ffffff'
+    ...buttonPrimary,
+    padding: '10px 20px',
+    transition: 'all 0.2s ease'
   };
 
   const secondaryButtonStyle = {
-    ...buttonBaseStyle,
+    ...buttonCancel,
+    padding: '10px 20px',
     backgroundColor: 'transparent',
     color: colors.textSecondary,
-    border: `1px solid ${colors.border}`
+    transition: 'all 0.2s ease'
   };
 
   const submitErrorStyle = {
@@ -186,7 +175,7 @@ const TaskForm = ({ onSubmit, onCancel, initialData, teamMembers }) => {
           placeholder="Enter task title"
           disabled={submitting}
         />
-        {errors.title && <div style={errorTextStyle}>{errors.title}</div>}
+        {errors.title && <div style={errorText}>{errors.title}</div>}
       </div>
 
       <div style={formGroupStyle}>

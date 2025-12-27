@@ -4,6 +4,17 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { colors } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
+import {
+  containerCentered,
+  authCard,
+  authTitle,
+  authSubtitle,
+  label,
+  input,
+  buttonFullWidth,
+  link,
+  authFooter
+} from '../styles/shared.js';
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -28,38 +39,10 @@ const LoginPage = () => {
     }
   };
 
-  // Styles
+  // Unique styles not in shared.js
   const containerStyle = {
-    minHeight: '100vh',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
+    ...containerCentered,
     padding: '20px'
-  };
-
-  const formContainerStyle = {
-    backgroundColor: colors.surface,
-    borderRadius: '12px',
-    padding: '40px',
-    boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
-    width: '100%',
-    maxWidth: '400px'
-  };
-
-  const titleStyle = {
-    fontSize: '28px',
-    fontWeight: 600,
-    color: colors.text,
-    textAlign: 'center',
-    marginBottom: '8px'
-  };
-
-  const subtitleStyle = {
-    fontSize: '14px',
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: '32px'
   };
 
   const formStyle = {
@@ -69,59 +52,29 @@ const LoginPage = () => {
   };
 
   const labelStyle = {
-    fontSize: '14px',
-    fontWeight: 500,
-    color: colors.text,
-    marginBottom: '6px',
-    display: 'block'
+    ...label,
+    marginBottom: '6px'
   };
 
   const inputStyle = {
-    width: '100%',
+    ...input,
     padding: '12px 16px',
-    fontSize: '14px',
-    border: `1px solid ${colors.border}`,
     borderRadius: '8px',
-    outline: 'none',
-    transition: 'border-color 0.2s ease',
-    boxSizing: 'border-box'
+    transition: 'border-color 0.2s ease'
   };
 
   const buttonStyle = {
-    width: '100%',
-    padding: '12px 16px',
-    fontSize: '16px',
-    fontWeight: 500,
-    color: '#ffffff',
-    backgroundColor: colors.primary,
-    border: 'none',
+    ...buttonFullWidth,
     borderRadius: '8px',
     cursor: loading ? 'not-allowed' : 'pointer',
-    opacity: loading ? 0.7 : 1,
-    transition: 'background-color 0.2s ease'
-  };
-
-  const linkContainerStyle = {
-    textAlign: 'center',
-    marginTop: '24px'
-  };
-
-  const linkTextStyle = {
-    fontSize: '14px',
-    color: colors.textSecondary
-  };
-
-  const linkStyle = {
-    color: colors.primary,
-    textDecoration: 'none',
-    fontWeight: 500
+    opacity: loading ? 0.7 : 1
   };
 
   return (
     <div style={containerStyle}>
-      <div style={formContainerStyle}>
-        <h1 style={titleStyle}>Welcome Back</h1>
-        <p style={subtitleStyle}>Sign in to your account</p>
+      <div style={authCard}>
+        <h1 style={authTitle}>Welcome Back</h1>
+        <p style={authSubtitle}>Sign in to your account</p>
 
         {error && (
           <ErrorMessage
@@ -170,11 +123,9 @@ const LoginPage = () => {
           </button>
         </form>
 
-        <div style={linkContainerStyle}>
-          <span style={linkTextStyle}>
-            Don't have an account?{' '}
-            <Link to="/signup" style={linkStyle}>Sign up</Link>
-          </span>
+        <div style={authFooter}>
+          Don't have an account?{' '}
+          <Link to="/signup" style={link}>Sign up</Link>
         </div>
       </div>
     </div>

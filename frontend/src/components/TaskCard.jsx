@@ -1,4 +1,5 @@
 import { colors } from '../config/colors.js';
+import { card } from '../styles/shared.js';
 import StatusBadge from './StatusBadge.jsx';
 import PriorityBadge from './PriorityBadge.jsx';
 
@@ -27,13 +28,10 @@ const TaskCard = ({ task, onClick, onStatusChange }) => {
 
   // Styles
   const cardStyle = {
-    backgroundColor: colors.surface,
-    borderRadius: '8px',
+    ...card,
     padding: '16px',
     boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
     border: overdue ? `2px solid ${colors.overdue}` : `1px solid ${colors.border}`,
-    cursor: 'pointer',
-    transition: 'transform 0.2s ease, box-shadow 0.2s ease',
     marginBottom: '12px'
   };
 

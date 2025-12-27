@@ -4,6 +4,20 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
 import { fetchTasks, createTask, fetchProject, fetchTeam, fetchTeams, reassignProjectTeam } from '../services/api.js';
 import { colors } from '../config/colors.js';
+import {
+  container,
+  title,
+  description,
+  filtersContainer,
+  filterGroup,
+  filterLabel,
+  select,
+  buttonPrimary,
+  emptyState,
+  emptyStateTitle,
+  emptyStateDescription,
+  backLink
+} from '../styles/shared.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import TaskCard from '../components/TaskCard.jsx';
@@ -164,13 +178,7 @@ const ProjectPage = () => {
     }
   };
 
-  // Styles
-  const containerStyle = {
-    padding: '24px',
-    maxWidth: '1200px',
-    margin: '0 auto'
-  };
-
+  // Page-specific styles
   const headerStyle = {
     display: 'flex',
     justifyContent: 'space-between',
@@ -181,84 +189,18 @@ const ProjectPage = () => {
   };
 
   const titleStyle = {
-    fontSize: '28px',
-    fontWeight: 600,
-    color: colors.text,
+    ...title,
     margin: 0
   };
 
-  const descriptionStyle = {
-    fontSize: '14px',
-    color: colors.textSecondary,
-    marginTop: '8px'
-  };
-
-  const filtersContainerStyle = {
-    display: 'flex',
-    gap: '16px',
-    marginBottom: '24px',
-    flexWrap: 'wrap',
-    alignItems: 'center'
-  };
-
-  const filterGroupStyle = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px'
-  };
-
-  const filterLabelStyle = {
-    fontSize: '14px',
-    fontWeight: 500,
-    color: colors.textSecondary
-  };
-
-  const selectStyle = {
-    padding: '8px 12px',
-    fontSize: '14px',
-    border: `1px solid ${colors.border}`,
-    borderRadius: '6px',
-    backgroundColor: colors.surface,
-    color: colors.text,
-    cursor: 'pointer',
-    outline: 'none'
-  };
-
   const buttonStyle = {
-    padding: '10px 20px',
-    fontSize: '14px',
-    fontWeight: 500,
-    backgroundColor: colors.primary,
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    transition: 'background-color 0.2s ease'
+    ...buttonPrimary,
+    padding: '10px 20px'
   };
 
   const taskListStyle = {
     display: 'flex',
     flexDirection: 'column'
-  };
-
-  const emptyStateStyle = {
-    textAlign: 'center',
-    padding: '48px 24px',
-    backgroundColor: colors.surface,
-    borderRadius: '12px',
-    border: `1px dashed ${colors.border}`
-  };
-
-  const emptyTitleStyle = {
-    fontSize: '18px',
-    fontWeight: 600,
-    color: colors.text,
-    marginBottom: '8px'
-  };
-
-  const emptyDescStyle = {
-    fontSize: '14px',
-    color: colors.textSecondary
   };
 
   const formContainerStyle = {
@@ -272,19 +214,9 @@ const ProjectPage = () => {
     marginBottom: '16px'
   };
 
-  const backLinkStyle = {
-    color: colors.primary,
-    textDecoration: 'none',
-    fontSize: '14px',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '4px',
-    marginBottom: '16px'
-  };
-
   if (loading) {
     return (
-      <div style={containerStyle}>
+      <div style={container}>
         <LoadingSpinner size="lg" />
       </div>
     );
@@ -292,19 +224,19 @@ const ProjectPage = () => {
 
   if (error) {
     return (
-      <div style={containerStyle}>
+      <div style={container}>
         <ErrorMessage message={error} onDismiss={() => setError(null)} />
       </div>
     );
   }
 
   return (
-    <div style={containerStyle}>
+    <div style={container}>
       {/* Back link */}
       {project?.team_id && (
         <a
           href={`/teams/${project.team_id}`}
-          style={backLinkStyle}
+          style={backLink}
           onClick={(e) => {
             e.preventDefault();
             navigate(`/teams/${project.team_id}`);
@@ -319,7 +251,7 @@ const ProjectPage = () => {
         <div>
           <h1 style={titleStyle}>{project?.name || 'Project'}</h1>
           {project?.description && (
-            <p style={descriptionStyle}>{project.description}</p>
+            <p style={description}>{project.description}</p>
           )}
         </div>
         {isLeader && !showTaskForm && (
@@ -398,7 +330,7 @@ const ProjectPage = () => {
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
             <select
               style={{
-                ...selectStyle,
+                ...select,
                 flex: 1,
                 minWidth: '200px'
               }}
@@ -439,11 +371,11 @@ const ProjectPage = () => {
       )}
 
       {/* Filters */}
-      <div style={filtersContainerStyle}>
-        <div style={filterGroupStyle}>
-          <label style={filterLabelStyle}>Status:</label>
+      <div style={filtersContainer}>
+        <div style={filterGroup}>
+          <label style={filterLabel}>Status:</label>
           <select
-            style={selectStyle}
+            style={select}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -454,10 +386,10 @@ const ProjectPage = () => {
           </select>
         </div>
 
-        <div style={filterGroupStyle}>
-          <label style={filterLabelStyle}>Priority:</label>
+        <div style={filterGroup}>
+          <label style={filterLabel}>Priority:</label>
           <select
-            style={selectStyle}
+            style={select}
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
           >
@@ -472,9 +404,9 @@ const ProjectPage = () => {
       {/* Task List */}
       <div style={taskListStyle}>
         {tasks.length === 0 ? (
-          <div style={emptyStateStyle}>
-            <div style={emptyTitleStyle}>No tasks found</div>
-            <div style={emptyDescStyle}>
+          <div style={emptyState}>
+            <div style={emptyStateTitle}>No tasks found</div>
+            <div style={emptyStateDescription}>
               {statusFilter || priorityFilter
                 ? 'Try adjusting your filters to see more tasks.'
                 : isLeader

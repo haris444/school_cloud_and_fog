@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { fetchAllUsers, activateUser, deactivateUser, changeUserRole, fetchTeams, createTeam, deleteTeam, fetchAllProjects, reassignProjectTeam } from '../services/api.js';
 import { colors, getRoleColor } from '../config/colors.js';
+import { containerWide, section, sectionHeader, sectionTitle, buttonBase, buttonPrimary, buttonDanger, buttonSuccess, buttonCancel, table, th, td, modalOverlay, modalDialog, modalTitle, modalText, modalButtons, select, accessDenied, accessDeniedTitle, accessDeniedText } from '../styles/shared.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import TeamForm from '../components/TeamForm.jsx';
@@ -163,63 +164,12 @@ const AdminPage = () => {
     return 'No leader';
   };
 
-  // Styles
-  const containerStyle = {
-    padding: '24px',
-    maxWidth: '1400px',
-    margin: '0 auto'
-  };
-
+  // Unique styles (not in shared.js)
   const pageHeaderStyle = {
     fontSize: '28px',
     fontWeight: 600,
     color: colors.text,
     marginBottom: '32px'
-  };
-
-  const sectionStyle = {
-    backgroundColor: colors.surface,
-    borderRadius: '12px',
-    padding: '24px',
-    marginBottom: '24px',
-    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)'
-  };
-
-  const sectionHeaderStyle = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: '20px'
-  };
-
-  const sectionTitleStyle = {
-    fontSize: '20px',
-    fontWeight: 600,
-    color: colors.text
-  };
-
-  const tableStyle = {
-    width: '100%',
-    borderCollapse: 'collapse'
-  };
-
-  const thStyle = {
-    textAlign: 'left',
-    padding: '12px 16px',
-    backgroundColor: colors.background,
-    color: colors.textSecondary,
-    fontSize: '12px',
-    fontWeight: 600,
-    textTransform: 'uppercase',
-    letterSpacing: '0.5px',
-    borderBottom: `1px solid ${colors.border}`
-  };
-
-  const tdStyle = {
-    padding: '12px 16px',
-    borderBottom: `1px solid ${colors.border}`,
-    color: colors.text,
-    fontSize: '14px'
   };
 
   const roleBadgeStyle = (role) => ({
@@ -242,117 +192,14 @@ const AdminPage = () => {
     backgroundColor: isActive ? colors.success : colors.error
   });
 
-  const buttonStyle = {
-    padding: '8px 16px',
-    fontSize: '14px',
-    fontWeight: 500,
-    borderRadius: '6px',
-    cursor: 'pointer',
-    border: 'none',
-    transition: 'background-color 0.2s ease'
-  };
-
-  const primaryButtonStyle = {
-    ...buttonStyle,
-    backgroundColor: colors.primary,
-    color: '#ffffff'
-  };
-
-  const successButtonStyle = {
-    ...buttonStyle,
-    backgroundColor: colors.success,
-    color: '#ffffff'
-  };
-
-  const dangerButtonStyle = {
-    ...buttonStyle,
-    backgroundColor: colors.error,
-    color: '#ffffff'
-  };
-
-  const selectStyle = {
-    padding: '6px 10px',
-    fontSize: '14px',
-    border: `1px solid ${colors.border}`,
-    borderRadius: '6px',
-    cursor: 'pointer',
-    outline: 'none'
-  };
-
-  const accessDeniedStyle = {
-    textAlign: 'center',
-    padding: '60px 24px'
-  };
-
-  const accessDeniedTitleStyle = {
-    fontSize: '24px',
-    fontWeight: 600,
-    color: colors.error,
-    marginBottom: '12px'
-  };
-
-  const accessDeniedTextStyle = {
-    fontSize: '16px',
-    color: colors.textSecondary
-  };
-
-  // Confirmation dialog styles
-  const confirmOverlayStyle = {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 1000
-  };
-
-  const confirmDialogStyle = {
-    backgroundColor: colors.surface,
-    borderRadius: '12px',
-    padding: '24px',
-    width: '100%',
-    maxWidth: '400px',
-    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
-  };
-
-  const confirmTitleStyle = {
-    fontSize: '18px',
-    fontWeight: 600,
-    color: colors.text,
-    marginBottom: '12px'
-  };
-
-  const confirmTextStyle = {
-    fontSize: '14px',
-    color: colors.textSecondary,
-    marginBottom: '24px'
-  };
-
-  const confirmButtonsStyle = {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    gap: '12px'
-  };
-
-  const cancelButtonStyle = {
-    ...buttonStyle,
-    backgroundColor: colors.background,
-    color: colors.text,
-    border: `1px solid ${colors.border}`
-  };
-
   // Check if user is admin
   if (!user?.is_admin) {
     return (
-      <div style={containerStyle}>
-        <div style={sectionStyle}>
-          <div style={accessDeniedStyle}>
-            <h2 style={accessDeniedTitleStyle}>Access Denied</h2>
-            <p style={accessDeniedTextStyle}>
+      <div style={containerWide}>
+        <div style={section}>
+          <div style={accessDenied}>
+            <h2 style={accessDeniedTitle}>Access Denied</h2>
+            <p style={accessDeniedText}>
               You do not have permission to access the admin panel.
               Only administrators can view this page.
             </p>
@@ -364,14 +211,14 @@ const AdminPage = () => {
 
   if (loading) {
     return (
-      <div style={containerStyle}>
+      <div style={containerWide}>
         <LoadingSpinner size="lg" />
       </div>
     );
   }
 
   return (
-    <div style={containerStyle}>
+    <div style={containerWide}>
       <h1 style={pageHeaderStyle}>Admin Panel</h1>
 
       {error && (
@@ -382,42 +229,42 @@ const AdminPage = () => {
       )}
 
       {/* User Management Section */}
-      <div style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <h2 style={sectionTitleStyle}>User Management</h2>
+      <div style={section}>
+        <div style={sectionHeader}>
+          <h2 style={sectionTitle}>User Management</h2>
         </div>
 
-        <table style={tableStyle}>
+        <table style={table}>
           <thead>
             <tr>
-              <th style={thStyle}>Username</th>
-              <th style={thStyle}>Email</th>
-              <th style={thStyle}>Admin</th>
-              <th style={thStyle}>Status</th>
-              <th style={thStyle}>Actions</th>
+              <th style={th}>Username</th>
+              <th style={th}>Email</th>
+              <th style={th}>Admin</th>
+              <th style={th}>Status</th>
+              <th style={th}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
-                <td style={tdStyle}>{u.username}</td>
-                <td style={tdStyle}>{u.email}</td>
-                <td style={tdStyle}>
+                <td style={td}>{u.username}</td>
+                <td style={td}>{u.email}</td>
+                <td style={td}>
                   <span style={roleBadgeStyle(u.is_admin ? 'ADMIN' : 'MEMBER')}>
                     {u.is_admin ? 'Yes' : 'No'}
                   </span>
                 </td>
-                <td style={tdStyle}>
+                <td style={td}>
                   <span style={statusBadgeStyle(u.is_active)}>
                     {u.is_active ? 'Active' : 'Inactive'}
                   </span>
                 </td>
-                <td style={tdStyle}>
+                <td style={td}>
                   <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                     {/* Activate button for inactive users */}
                     {!u.is_active && (
                       <button
-                        style={successButtonStyle}
+                        style={buttonSuccess}
                         onClick={() => handleActivateUser(u.id)}
                         disabled={actionLoading === `activate-${u.id}`}
                       >
@@ -428,7 +275,7 @@ const AdminPage = () => {
                     {/* Deactivate button for active users (not self) */}
                     {u.is_active && u.id !== user.id && (
                       <button
-                        style={dangerButtonStyle}
+                        style={buttonDanger}
                         onClick={() => handleDeactivateUser(u.id)}
                         disabled={actionLoading === `deactivate-${u.id}`}
                       >
@@ -439,7 +286,7 @@ const AdminPage = () => {
                     {/* Admin toggle (don't allow changing own admin status) */}
                     {u.id !== user.id && (
                       <button
-                        style={u.is_admin ? dangerButtonStyle : primaryButtonStyle}
+                        style={u.is_admin ? buttonDanger : buttonPrimary}
                         onClick={() => handleToggleAdmin(u.id, u.is_admin)}
                         disabled={actionLoading === `admin-${u.id}`}
                       >
@@ -452,7 +299,7 @@ const AdminPage = () => {
             ))}
             {users.length === 0 && (
               <tr>
-                <td colSpan="5" style={{ ...tdStyle, textAlign: 'center', color: colors.textSecondary }}>
+                <td colSpan="5" style={{ ...td, textAlign: 'center', color: colors.textSecondary }}>
                   No users found
                 </td>
               </tr>
@@ -462,24 +309,24 @@ const AdminPage = () => {
       </div>
 
       {/* Team Management Section */}
-      <div style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <h2 style={sectionTitleStyle}>Team Management</h2>
+      <div style={section}>
+        <div style={sectionHeader}>
+          <h2 style={sectionTitle}>Team Management</h2>
           <button
-            style={primaryButtonStyle}
+            style={buttonPrimary}
             onClick={() => setShowTeamForm(true)}
           >
             Create Team
           </button>
         </div>
 
-        <table style={tableStyle}>
+        <table style={table}>
           <thead>
             <tr>
-              <th style={thStyle}>Team Name</th>
-              <th style={thStyle}>Description</th>
-              <th style={thStyle}>Leader</th>
-              <th style={thStyle}>Actions</th>
+              <th style={th}>Team Name</th>
+              <th style={th}>Description</th>
+              <th style={th}>Leader</th>
+              <th style={th}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -487,14 +334,14 @@ const AdminPage = () => {
               const teamId = team.id || team._id;
               return (
                 <tr key={teamId}>
-                  <td style={tdStyle}>{team.name}</td>
-                  <td style={{ ...tdStyle, maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <td style={td}>{team.name}</td>
+                  <td style={{ ...td, maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {team.description || '-'}
                   </td>
-                  <td style={tdStyle}>{getLeaderName(team)}</td>
-                  <td style={tdStyle}>
+                  <td style={td}>{getLeaderName(team)}</td>
+                  <td style={td}>
                     <button
-                      style={dangerButtonStyle}
+                      style={buttonDanger}
                       onClick={() => setDeleteConfirm(teamId)}
                       disabled={actionLoading === `delete-${teamId}`}
                     >
@@ -506,7 +353,7 @@ const AdminPage = () => {
             })}
             {teams.length === 0 && (
               <tr>
-                <td colSpan="4" style={{ ...tdStyle, textAlign: 'center', color: colors.textSecondary }}>
+                <td colSpan="4" style={{ ...td, textAlign: 'center', color: colors.textSecondary }}>
                   No teams found
                 </td>
               </tr>
@@ -516,18 +363,18 @@ const AdminPage = () => {
       </div>
 
       {/* Project Management Section */}
-      <div style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <h2 style={sectionTitleStyle}>Project Management</h2>
+      <div style={section}>
+        <div style={sectionHeader}>
+          <h2 style={sectionTitle}>Project Management</h2>
         </div>
 
-        <table style={tableStyle}>
+        <table style={table}>
           <thead>
             <tr>
-              <th style={thStyle}>Project Name</th>
-              <th style={thStyle}>Description</th>
-              <th style={thStyle}>Team</th>
-              <th style={thStyle}>Actions</th>
+              <th style={th}>Project Name</th>
+              <th style={th}>Description</th>
+              <th style={th}>Team</th>
+              <th style={th}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -536,11 +383,11 @@ const AdminPage = () => {
               const isOrphaned = !project.team_id;
               return (
                 <tr key={projectId}>
-                  <td style={tdStyle}>{project.name}</td>
-                  <td style={{ ...tdStyle, maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <td style={td}>{project.name}</td>
+                  <td style={{ ...td, maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {project.description || '-'}
                   </td>
-                  <td style={tdStyle}>
+                  <td style={td}>
                     <span style={{
                       display: 'inline-block',
                       padding: '4px 10px',
@@ -553,11 +400,11 @@ const AdminPage = () => {
                       {getTeamName(project.team_id)}
                     </span>
                   </td>
-                  <td style={tdStyle}>
+                  <td style={td}>
                     {projectReassign?.projectId === projectId ? (
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                         <select
-                          style={selectStyle}
+                          style={select}
                           value={projectReassign.newTeamId || ''}
                           onChange={(e) => setProjectReassign({ ...projectReassign, newTeamId: e.target.value })}
                         >
@@ -569,14 +416,14 @@ const AdminPage = () => {
                           ))}
                         </select>
                         <button
-                          style={successButtonStyle}
+                          style={buttonSuccess}
                           onClick={() => handleReassignProject(projectId, projectReassign.newTeamId)}
                           disabled={actionLoading === `reassign-${projectId}`}
                         >
                           {actionLoading === `reassign-${projectId}` ? 'Saving...' : 'Save'}
                         </button>
                         <button
-                          style={cancelButtonStyle}
+                          style={buttonCancel}
                           onClick={() => setProjectReassign(null)}
                         >
                           Cancel
@@ -584,7 +431,7 @@ const AdminPage = () => {
                       </div>
                     ) : (
                       <button
-                        style={primaryButtonStyle}
+                        style={buttonPrimary}
                         onClick={() => setProjectReassign({ projectId, newTeamId: project.team_id || '' })}
                       >
                         Reassign
@@ -596,7 +443,7 @@ const AdminPage = () => {
             })}
             {projects.length === 0 && (
               <tr>
-                <td colSpan="4" style={{ ...tdStyle, textAlign: 'center', color: colors.textSecondary }}>
+                <td colSpan="4" style={{ ...td, textAlign: 'center', color: colors.textSecondary }}>
                   No projects found
                 </td>
               </tr>
@@ -616,22 +463,22 @@ const AdminPage = () => {
 
       {/* Delete Confirmation Dialog */}
       {deleteConfirm && (
-        <div style={confirmOverlayStyle} onClick={() => setDeleteConfirm(null)}>
-          <div style={confirmDialogStyle} onClick={(e) => e.stopPropagation()}>
-            <h3 style={confirmTitleStyle}>Delete Team</h3>
-            <p style={confirmTextStyle}>
+        <div style={modalOverlay} onClick={() => setDeleteConfirm(null)}>
+          <div style={modalDialog} onClick={(e) => e.stopPropagation()}>
+            <h3 style={modalTitle}>Delete Team</h3>
+            <p style={modalText}>
               Are you sure you want to delete this team? This action cannot be undone.
               Projects will become orphaned and can be reassigned to other teams.
             </p>
-            <div style={confirmButtonsStyle}>
+            <div style={modalButtons}>
               <button
-                style={cancelButtonStyle}
+                style={buttonCancel}
                 onClick={() => setDeleteConfirm(null)}
               >
                 Cancel
               </button>
               <button
-                style={dangerButtonStyle}
+                style={buttonDanger}
                 onClick={() => handleDeleteTeam(deleteConfirm)}
                 disabled={actionLoading === `delete-${deleteConfirm}`}
               >

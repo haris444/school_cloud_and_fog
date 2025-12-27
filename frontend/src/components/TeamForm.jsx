@@ -1,5 +1,18 @@
 import { useState, useEffect } from 'react';
 import { colors } from '../config/colors.js';
+import {
+  modalOverlay,
+  modalDialog,
+  modalTitle,
+  formGroup,
+  label,
+  input,
+  textarea,
+  select,
+  buttonBase,
+  buttonPrimary,
+  buttonCancel
+} from '../styles/shared.js';
 
 const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
   const [name, setName] = useState('');
@@ -48,68 +61,36 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
     }
   };
 
-  // Styles
-  const overlayStyle = {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 1000
-  };
-
+  // Component-specific styles
   const formContainerStyle = {
-    backgroundColor: colors.surface,
-    borderRadius: '12px',
-    padding: '24px',
-    width: '100%',
-    maxWidth: '480px',
-    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
+    ...modalDialog,
+    maxWidth: '480px'
   };
 
   const titleStyle = {
-    fontSize: '20px',
-    fontWeight: 600,
-    color: colors.text,
+    ...modalTitle,
     marginBottom: '20px'
   };
 
-  const formGroupStyle = {
-    marginBottom: '16px'
-  };
-
   const labelStyle = {
-    display: 'block',
-    fontSize: '14px',
-    fontWeight: 500,
-    color: colors.text,
+    ...label,
     marginBottom: '6px'
   };
 
   const inputStyle = {
-    width: '100%',
-    padding: '10px 12px',
-    fontSize: '14px',
-    border: `1px solid ${colors.border}`,
-    borderRadius: '6px',
-    outline: 'none',
-    boxSizing: 'border-box',
+    ...input,
     transition: 'border-color 0.2s ease'
   };
 
   const textareaStyle = {
-    ...inputStyle,
-    minHeight: '80px',
-    resize: 'vertical'
+    ...textarea,
+    minHeight: '80px'
   };
 
   const selectStyle = {
-    ...inputStyle,
-    cursor: 'pointer'
+    ...select,
+    width: '100%',
+    padding: '10px 12px'
   };
 
   const errorStyle = {
@@ -128,27 +109,14 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
     marginTop: '24px'
   };
 
-  const buttonBaseStyle = {
-    padding: '10px 20px',
-    fontSize: '14px',
-    fontWeight: 500,
-    borderRadius: '6px',
-    cursor: 'pointer',
-    border: 'none',
-    transition: 'background-color 0.2s ease'
-  };
-
   const cancelButtonStyle = {
-    ...buttonBaseStyle,
-    backgroundColor: colors.background,
-    color: colors.text,
-    border: `1px solid ${colors.border}`
+    ...buttonCancel,
+    padding: '10px 20px'
   };
 
   const submitButtonStyle = {
-    ...buttonBaseStyle,
-    backgroundColor: colors.primary,
-    color: '#ffffff'
+    ...buttonPrimary,
+    padding: '10px 20px'
   };
 
   const disabledButtonStyle = {
@@ -161,14 +129,14 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
   const activeUsers = users?.filter(u => u.is_active) || [];
 
   return (
-    <div style={overlayStyle} onClick={onCancel}>
+    <div style={modalOverlay} onClick={onCancel}>
       <div style={formContainerStyle} onClick={(e) => e.stopPropagation()}>
         <h2 style={titleStyle}>{isEditMode ? 'Edit Team' : 'Create New Team'}</h2>
 
         {error && <div style={errorStyle}>{error}</div>}
 
         <form onSubmit={handleSubmit}>
-          <div style={formGroupStyle}>
+          <div style={formGroup}>
             <label style={labelStyle} htmlFor="teamName">Team Name *</label>
             <input
               id="teamName"
@@ -181,7 +149,7 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
             />
           </div>
 
-          <div style={formGroupStyle}>
+          <div style={formGroup}>
             <label style={labelStyle} htmlFor="teamDescription">Description</label>
             <textarea
               id="teamDescription"
@@ -193,7 +161,7 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
             />
           </div>
 
-          <div style={formGroupStyle}>
+          <div style={formGroup}>
             <label style={labelStyle} htmlFor="teamLeader">Team Leader (Optional)</label>
             <select
               id="teamLeader"

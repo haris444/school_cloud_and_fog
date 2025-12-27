@@ -1,11 +1,18 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useAsync } from '../hooks/useAsync.js';
 import { fetchMyTasks, updateTaskStatus } from '../services/api.js';
-import { colors, getStatusColor, getPriorityColor } from '../config/colors.js';
-import LoadingSpinner from '../components/LoadingSpinner.jsx';
+import { colors, getStatusColor } from '../config/colors.js';
+import {
+  filtersContainer,
+  filterGroup,
+  filterLabel,
+  select,
+  emptyStateTitle
+} from '../styles/shared.js';
+import PageWrapper from '../components/PageWrapper.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
-import StatusBadge from '../components/StatusBadge.jsx';
 import PriorityBadge from '../components/PriorityBadge.jsx';
 
 const STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
@@ -15,34 +22,23 @@ const MyTasksPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [sortBy, setSortBy] = useState('priority'); // 'priority' or 'due_date'
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
+  const [updateError, setUpdateError] = useState(null);
 
   // Load tasks on mount and when filters change
-  useEffect(() => {
-    loadTasks();
-  }, [statusFilter, priorityFilter]);
-
-  const loadTasks = async () => {
-    setLoading(true);
-    setError(null);
-    try {
+  const { data: tasksData, loading, error, refetch: loadTasks } = useAsync(
+    () => {
       const filters = {};
       if (statusFilter) filters.status = statusFilter;
       if (priorityFilter) filters.priority = priorityFilter;
-      const data = await fetchMyTasks(filters);
-      setTasks(data.tasks || data || []);
-    } catch (err) {
-      setError(err.message || 'Failed to load tasks');
-    } finally {
-      setLoading(false);
-    }
-  };
+      return fetchMyTasks(filters);
+    },
+    [statusFilter, priorityFilter]
+  );
+  const tasks = tasksData?.tasks || tasksData || [];
 
   // Check if a task is overdue
   const isOverdue = (task) => {
@@ -56,16 +52,13 @@ const MyTasksPage = () => {
   // Handle status change
   const handleStatusChange = async (taskId, newStatus) => {
     setUpdatingTaskId(taskId);
+    setUpdateError(null);
     try {
       await updateTaskStatus(taskId, newStatus);
-      // Update local state
-      setTasks(tasks.map(task =>
-        task._id === taskId || task.id === taskId
-          ? { ...task, status: newStatus }
-          : task
-      ));
+      // Reload tasks to get updated data
+      loadTasks();
     } catch (err) {
-      setError(err.message || 'Failed to update status');
+      setUpdateError(err.message || 'Failed to update status');
     } finally {
       setUpdatingTaskId(null);
     }
@@ -97,56 +90,8 @@ const MyTasksPage = () => {
   };
 
   // Styles
-  const pageStyle = {
-    padding: '24px',
-    maxWidth: '1200px',
-    margin: '0 auto'
-  };
-
-  const headerStyle = {
-    marginBottom: '24px'
-  };
-
-  const titleStyle = {
-    fontSize: '28px',
-    fontWeight: 'bold',
-    color: colors.text,
-    marginBottom: '8px'
-  };
-
-  const subtitleStyle = {
-    color: colors.textSecondary,
-    fontSize: '14px'
-  };
-
-  const filtersContainerStyle = {
-    display: 'flex',
-    gap: '16px',
-    marginBottom: '24px',
-    flexWrap: 'wrap',
-    alignItems: 'center'
-  };
-
-  const filterGroupStyle = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px'
-  };
-
-  const labelStyle = {
-    fontSize: '14px',
-    fontWeight: '500',
-    color: colors.textSecondary
-  };
-
-  const selectStyle = {
-    padding: '8px 12px',
-    borderRadius: '6px',
-    border: `1px solid ${colors.border}`,
-    fontSize: '14px',
-    backgroundColor: colors.surface,
-    color: colors.text,
-    cursor: 'pointer',
+  const selectWithMinWidth = {
+    ...select,
     minWidth: '140px'
   };
 
@@ -225,43 +170,27 @@ const MyTasksPage = () => {
     color: colors.textSecondary
   };
 
-  const emptyTitleStyle = {
-    fontSize: '18px',
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: '8px'
-  };
-
-  if (loading) {
-    return (
-      <div style={pageStyle}>
-        <LoadingSpinner size="lg" />
-      </div>
-    );
-  }
-
   return (
-    <div style={pageStyle}>
-      <div style={headerStyle}>
-        <h1 style={titleStyle}>My Tasks</h1>
-        <p style={subtitleStyle}>
-          Tasks assigned to you across all projects
-        </p>
-      </div>
-
-      {error && (
+    <PageWrapper
+      loading={loading}
+      error={error}
+      title="My Tasks"
+      subtitle="Tasks assigned to you across all projects"
+    >
+      {/* Update error (separate from fetch error) */}
+      {updateError && (
         <ErrorMessage
-          message={error}
-          onDismiss={() => setError(null)}
+          message={updateError}
+          onDismiss={() => setUpdateError(null)}
         />
       )}
 
       {/* Filters */}
-      <div style={filtersContainerStyle}>
-        <div style={filterGroupStyle}>
-          <label style={labelStyle}>Status:</label>
+      <div style={filtersContainer}>
+        <div style={filterGroup}>
+          <label style={filterLabel}>Status:</label>
           <select
-            style={selectStyle}
+            style={selectWithMinWidth}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -274,10 +203,10 @@ const MyTasksPage = () => {
           </select>
         </div>
 
-        <div style={filterGroupStyle}>
-          <label style={labelStyle}>Priority:</label>
+        <div style={filterGroup}>
+          <label style={filterLabel}>Priority:</label>
           <select
-            style={selectStyle}
+            style={selectWithMinWidth}
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
           >
@@ -290,10 +219,10 @@ const MyTasksPage = () => {
           </select>
         </div>
 
-        <div style={filterGroupStyle}>
-          <label style={labelStyle}>Sort by:</label>
+        <div style={filterGroup}>
+          <label style={filterLabel}>Sort by:</label>
           <select
-            style={selectStyle}
+            style={selectWithMinWidth}
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
           >
@@ -306,7 +235,7 @@ const MyTasksPage = () => {
       {/* Task List */}
       {sortedTasks.length === 0 ? (
         <div style={emptyStateStyle}>
-          <p style={emptyTitleStyle}>No tasks found</p>
+          <p style={emptyStateTitle}>No tasks found</p>
           <p>
             {statusFilter || priorityFilter
               ? 'Try adjusting your filters'
@@ -374,7 +303,7 @@ const MyTasksPage = () => {
           })}
         </div>
       )}
-    </div>
+    </PageWrapper>
   );
 };
 

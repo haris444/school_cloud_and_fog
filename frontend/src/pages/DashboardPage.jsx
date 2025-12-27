@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { fetchTeams, fetchMyTasks, fetchMetrics } from '../services/api.js';
 import { colors } from '../config/colors.js';
+import { useAsyncAll } from '../hooks/useAsync.js';
+import PageWrapper from '../components/PageWrapper.jsx';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import TeamMetricsChart from '../components/TeamMetricsChart.jsx';
@@ -11,15 +13,46 @@ import PeriodDropdown from '../components/PeriodDropdown.jsx';
 
 const DashboardPage = () => {
   const { user } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [stats, setStats] = useState({
-    teamsCount: 0,
-    todoCount: 0,
-    inProgressCount: 0,
-    doneCount: 0,
-    overdueCount: 0
-  });
+
+  // Use useAsyncAll for parallel fetching of teams and tasks
+  const { data, loading, error } = useAsyncAll([
+    () => fetchTeams(),
+    () => fetchMyTasks()
+  ], []);
+
+  const [teamsData, tasksData] = data || [[], []];
+  const teams = Array.isArray(teamsData) ? teamsData : teamsData?.teams || [];
+  const tasks = Array.isArray(tasksData) ? tasksData : tasksData?.tasks || [];
+
+  // Compute stats from the fetched data
+  const stats = useMemo(() => {
+    const now = new Date();
+    let overdueCount = 0;
+    let todoCount = 0;
+    let inProgressCount = 0;
+    let doneCount = 0;
+
+    tasks.forEach(task => {
+      if (task.status === 'TODO') todoCount++;
+      else if (task.status === 'IN_PROGRESS') inProgressCount++;
+      else if (task.status === 'DONE') doneCount++;
+
+      if (task.status !== 'DONE' && task.due_date) {
+        const dueDate = new Date(task.due_date);
+        if (dueDate < now) {
+          overdueCount++;
+        }
+      }
+    });
+
+    return {
+      teamsCount: teams.length,
+      todoCount,
+      inProgressCount,
+      doneCount,
+      overdueCount
+    };
+  }, [teams, tasks]);
 
   // Independent periods for each chart
   const [teamPeriod, setTeamPeriod] = useState(30);
@@ -32,57 +65,6 @@ const DashboardPage = () => {
   const [assigneeMetrics, setAssigneeMetrics] = useState({ data: [], loading: true, error: null });
 
   const [lastRefresh, setLastRefresh] = useState(null);
-
-  // Load dashboard stats (teams count, task counts)
-  useEffect(() => {
-    const loadDashboardData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        const [teamsData, tasksData] = await Promise.all([
-          fetchTeams(),
-          fetchMyTasks()
-        ]);
-
-        const teams = Array.isArray(teamsData) ? teamsData : teamsData?.teams || [];
-        const tasks = Array.isArray(tasksData) ? tasksData : tasksData?.tasks || [];
-
-        const now = new Date();
-        let overdueCount = 0;
-        let todoCount = 0;
-        let inProgressCount = 0;
-        let doneCount = 0;
-
-        tasks.forEach(task => {
-          if (task.status === 'TODO') todoCount++;
-          else if (task.status === 'IN_PROGRESS') inProgressCount++;
-          else if (task.status === 'DONE') doneCount++;
-
-          if (task.status !== 'DONE' && task.due_date) {
-            const dueDate = new Date(task.due_date);
-            if (dueDate < now) {
-              overdueCount++;
-            }
-          }
-        });
-
-        setStats({
-          teamsCount: teams.length,
-          todoCount,
-          inProgressCount,
-          doneCount,
-          overdueCount
-        });
-      } catch (err) {
-        setError(err.message || 'Failed to load dashboard data');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadDashboardData();
-  }, []);
 
   // Fetch metrics for a specific period
   const loadMetricsForPeriod = useCallback(async (days) => {
@@ -140,12 +122,6 @@ const DashboardPage = () => {
   }, [assigneePeriod, loadMetricsForPeriod]);
 
   // Styles
-  const containerStyle = {
-    padding: '24px',
-    maxWidth: '1200px',
-    margin: '0 auto'
-  };
-
   const welcomeStyle = {
     fontSize: '28px',
     fontWeight: 600,
@@ -245,14 +221,6 @@ const DashboardPage = () => {
     });
   };
 
-  if (loading) {
-    return (
-      <div style={containerStyle}>
-        <LoadingSpinner size="lg" />
-      </div>
-    );
-  }
-
   const allChartsEmpty = teamMetrics.data.length === 0 &&
                           throughputMetrics.data.length === 0 &&
                           assigneeMetrics.data.length === 0;
@@ -260,17 +228,10 @@ const DashboardPage = () => {
   const allChartsLoading = teamMetrics.loading && throughputMetrics.loading && assigneeMetrics.loading;
 
   return (
-    <div style={containerStyle} className="responsive-container">
+    <PageWrapper loading={loading} error={error} onErrorDismiss={() => {}}>
       <h1 style={welcomeStyle} className="responsive-title">
         Welcome back, {user?.full_name || user?.username || 'User'}!
       </h1>
-
-      {error && (
-        <ErrorMessage
-          message={error}
-          onDismiss={() => setError(null)}
-        />
-      )}
 
       <div style={gridStyle} className="responsive-grid">
         <div style={cardStyle(colors.primary)}>
@@ -393,7 +354,7 @@ const DashboardPage = () => {
           )}
         </div>
       </div>
-    </div>
+    </PageWrapper>
   );
 };
 

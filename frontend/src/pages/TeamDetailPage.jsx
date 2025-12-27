@@ -5,6 +5,7 @@ import { fetchTeam, fetchTeamProjects, addTeamMember, removeTeamMember, createPr
 import { colors, getRoleColor } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
+import { title, sectionHeader, sectionTitle, buttonBase, buttonPrimary, buttonDanger, buttonCancel, input, select, backLink, flexRow } from '../styles/shared.js';
 
 const TeamDetailPage = () => {
   const { teamId } = useParams();
@@ -213,20 +214,11 @@ const TeamDetailPage = () => {
     }
   };
 
-  // Styles
+  // Styles - using shared styles from '../styles/shared.js'
+  // Unique styles for this component
   const pageStyle = {
     maxWidth: '1000px',
     margin: '0 auto',
-  };
-
-  const backLinkStyle = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '4px',
-    color: colors.primary,
-    textDecoration: 'none',
-    fontSize: '14px',
-    marginBottom: '16px',
   };
 
   const headerStyle = {
@@ -235,13 +227,6 @@ const TeamDetailPage = () => {
     borderRadius: '8px',
     padding: '24px',
     marginBottom: '24px',
-  };
-
-  const titleStyle = {
-    fontSize: '28px',
-    fontWeight: 600,
-    color: colors.text,
-    marginBottom: '8px',
   };
 
   const descriptionStyle = {
@@ -258,54 +243,26 @@ const TeamDetailPage = () => {
     marginBottom: '20px',
   };
 
-  const sectionHeaderStyle = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: '16px',
-  };
-
-  const sectionTitleStyle = {
-    fontSize: '18px',
-    fontWeight: 600,
-    color: colors.text,
-  };
-
-  const buttonStyle = {
-    padding: '8px 16px',
-    fontSize: '14px',
-    fontWeight: 500,
-    backgroundColor: colors.primary,
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: '6px',
-    cursor: 'pointer',
-  };
-
-  const secondaryButtonStyle = {
-    ...buttonStyle,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    border: `1px solid ${colors.border}`,
-  };
-
-  const dangerButtonStyle = {
-    ...buttonStyle,
-    backgroundColor: colors.error,
+  // Button variants with small size for inline actions
+  const smallButtonDanger = {
+    ...buttonBase,
+    ...buttonDanger,
     padding: '4px 10px',
     fontSize: '12px',
   };
 
   const warningButtonStyle = {
-    ...buttonStyle,
+    ...buttonBase,
     backgroundColor: '#f59e0b',
+    color: '#ffffff',
     padding: '4px 10px',
     fontSize: '12px',
   };
 
   const leaveButtonStyle = {
-    ...buttonStyle,
+    ...buttonBase,
     backgroundColor: colors.textSecondary,
+    color: '#ffffff',
     padding: '4px 10px',
     fontSize: '12px',
   };
@@ -335,12 +292,6 @@ const TeamDetailPage = () => {
     padding: '12px',
     backgroundColor: colors.background,
     borderRadius: '6px',
-  };
-
-  const memberInfoStyle = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
   };
 
   const memberNameStyle = {
@@ -393,19 +344,15 @@ const TeamDetailPage = () => {
     borderRadius: '6px',
   };
 
-  const inputStyle = {
-    width: '100%',
-    padding: '10px 12px',
-    fontSize: '14px',
-    border: `1px solid ${colors.border}`,
-    borderRadius: '6px',
+  const inputWithMargin = {
+    ...input,
     marginBottom: '12px',
-    boxSizing: 'border-box',
   };
 
-  const selectStyle = {
-    ...inputStyle,
-    cursor: 'pointer',
+  const selectWithMargin = {
+    ...select,
+    width: '100%',
+    marginBottom: '12px',
   };
 
   const formButtonsStyle = {
@@ -432,14 +379,14 @@ const TeamDetailPage = () => {
     return (
       <div style={pageStyle}>
         <ErrorMessage message="Team not found" />
-        <Link to="/teams" style={backLinkStyle}>Back to Teams</Link>
+        <Link to="/teams" style={backLink}>Back to Teams</Link>
       </div>
     );
   }
 
   return (
     <div style={pageStyle}>
-      <Link to="/teams" style={backLinkStyle}>
+      <Link to="/teams" style={backLink}>
         &larr; Back to Teams
       </Link>
 
@@ -448,7 +395,7 @@ const TeamDetailPage = () => {
       )}
 
       <div style={headerStyle}>
-        <h1 style={titleStyle}>{team.name}</h1>
+        <h1 style={title}>{team.name}</h1>
         <p style={descriptionStyle}>
           {team.description || 'No description provided'}
         </p>
@@ -456,10 +403,10 @@ const TeamDetailPage = () => {
 
       {/* Members Section */}
       <div style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <h2 style={sectionTitleStyle}>Members ({team.members?.length || 0})</h2>
+        <div style={sectionHeader}>
+          <h2 style={sectionTitle}>Members ({team.members?.length || 0})</h2>
           {isLeader && (
-            <button style={buttonStyle} onClick={handleAddMemberClick}>
+            <button style={{ ...buttonBase, ...buttonPrimary }} onClick={handleAddMemberClick}>
               {showAddMember ? 'Cancel' : 'Add Member'}
             </button>
           )}
@@ -468,7 +415,7 @@ const TeamDetailPage = () => {
         {showAddMember && (
           <div style={formContainerStyle}>
             <select
-              style={selectStyle}
+              style={selectWithMargin}
               value={selectedUserId}
               onChange={(e) => setSelectedUserId(e.target.value)}
             >
@@ -481,7 +428,7 @@ const TeamDetailPage = () => {
             </select>
             <div style={formButtonsStyle}>
               <button
-                style={buttonStyle}
+                style={{ ...buttonBase, ...buttonPrimary }}
                 onClick={handleAddMember}
                 disabled={!selectedUserId || addingMember}
               >
@@ -500,7 +447,7 @@ const TeamDetailPage = () => {
 
               return (
                 <div key={memberId} style={memberItemStyle}>
-                  <div style={memberInfoStyle}>
+                  <div style={flexRow}>
                     <span style={memberNameStyle}>
                       {member.username || `User ${memberId}`}
                       {isCurrentUser && ' (You)'}
@@ -534,7 +481,7 @@ const TeamDetailPage = () => {
                     {/* Remove button - visible to leaders for other members (not leaders) */}
                     {isLeader && !isMemberLeader && !isCurrentUser && (
                       <button
-                        style={dangerButtonStyle}
+                        style={smallButtonDanger}
                         onClick={() => handleRemoveMember(memberId)}
                       >
                         Remove
@@ -552,18 +499,18 @@ const TeamDetailPage = () => {
 
       {/* Projects Section */}
       <div style={sectionStyle}>
-        <div style={sectionHeaderStyle}>
-          <h2 style={sectionTitleStyle}>Projects ({projects.length})</h2>
+        <div style={sectionHeader}>
+          <h2 style={sectionTitle}>Projects ({projects.length})</h2>
           {isLeader && (
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
-                style={secondaryButtonStyle}
+                style={{ ...buttonBase, ...buttonCancel }}
                 onClick={handleAdoptProjectClick}
               >
                 {showAdoptProject ? 'Cancel' : 'Adopt Project'}
               </button>
               <button
-                style={buttonStyle}
+                style={{ ...buttonBase, ...buttonPrimary }}
                 onClick={() => setShowCreateProject(!showCreateProject)}
               >
                 {showCreateProject ? 'Cancel' : 'Create Project'}
@@ -580,7 +527,7 @@ const TeamDetailPage = () => {
             {orphanedProjects.length > 0 ? (
               <>
                 <select
-                  style={selectStyle}
+                  style={selectWithMargin}
                   value={selectedProjectId}
                   onChange={(e) => setSelectedProjectId(e.target.value)}
                 >
@@ -593,7 +540,7 @@ const TeamDetailPage = () => {
                 </select>
                 <div style={formButtonsStyle}>
                   <button
-                    style={buttonStyle}
+                    style={{ ...buttonBase, ...buttonPrimary }}
                     onClick={handleAdoptProject}
                     disabled={!selectedProjectId || adoptingProject}
                   >
@@ -613,7 +560,7 @@ const TeamDetailPage = () => {
           <form style={formContainerStyle} onSubmit={handleCreateProject}>
             <input
               type="text"
-              style={inputStyle}
+              style={inputWithMargin}
               placeholder="Project name"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
@@ -621,7 +568,7 @@ const TeamDetailPage = () => {
             />
             <input
               type="text"
-              style={inputStyle}
+              style={inputWithMargin}
               placeholder="Project description (optional)"
               value={projectDescription}
               onChange={(e) => setProjectDescription(e.target.value)}
@@ -629,7 +576,7 @@ const TeamDetailPage = () => {
             <div style={formButtonsStyle}>
               <button
                 type="submit"
-                style={buttonStyle}
+                style={{ ...buttonBase, ...buttonPrimary }}
                 disabled={creatingProject}
               >
                 {creatingProject ? 'Creating...' : 'Create'}
