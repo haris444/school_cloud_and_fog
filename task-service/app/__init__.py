@@ -118,11 +118,17 @@ def get_user_name(user_id, user_cache=None):
 
 
 def enrich_task(task_dict, user_cache=None):
-    """Add assignee_name to task dictionary."""
+    """Add assignee_name and created_by_name to task dictionary."""
     if task_dict.get('assignee_id'):
         task_dict['assignee_name'] = get_user_name(task_dict['assignee_id'], user_cache)
     else:
         task_dict['assignee_name'] = None
+
+    if task_dict.get('created_by'):
+        task_dict['created_by_name'] = get_user_name(task_dict['created_by'], user_cache)
+    else:
+        task_dict['created_by_name'] = None
+
     return task_dict
 
 
@@ -577,6 +583,14 @@ def assign_task(task_id):
 
     task.assignee_id = assignee_id
     task.save()
+
+    # Publish task assignment event
+    publish_event('task', 'updated', {
+        'id': str(task.id),
+        'title': task.title,
+        'project_id': task.project_id,
+        'assignee_id': task.assignee_id
+    }, user['id'])
 
     task_dict = task.to_dict()
     user_cache = build_user_cache_from_team(task.project_id, token)

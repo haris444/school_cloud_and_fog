@@ -26,6 +26,16 @@ def delete_project_tasks(project_id):
     except requests.RequestException:
         return False
 
+
+def unassign_user_tasks(user_id, team_id):
+    """Unassign all tasks from a user for a team via Task Service."""
+    url = f"{get_task_service_url()}/internal/tasks/unassign/{user_id}?team_id={team_id}"
+    try:
+        response = requests.put(url, timeout=5)
+        return response.status_code == 200
+    except requests.RequestException:
+        return False
+
 app = Flask(__name__)
 
 # Initialize MongoDB
@@ -219,6 +229,9 @@ def remove_member(team_id, user_id):
     # Remove team role
     if not user_client.remove_team_role(user_id, team_id):
         return jsonify({'error': 'Failed to remove member'}), 500
+
+    # Unassign all tasks from this user for this team
+    unassign_user_tasks(user_id, team_id)
 
     # Publish member.removed event
     current_user = get_current_user()
@@ -455,6 +468,13 @@ def update_project(project_id):
 
     project.save()
 
+    # Publish project updated event
+    publish_event('project', 'updated', {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': team_id
+    }, user['id'])
+
     project_dict = project.to_dict()
     project_dict['task_count'] = 0
 
@@ -491,6 +511,14 @@ def update_project_status(project_id):
     project.status = status
     project.save()
 
+    # Publish project status updated event
+    publish_event('project', 'updated', {
+        'id': str(project.id),
+        'name': project.name,
+        'status': project.status,
+        'team_id': team_id
+    }, user['id'])
+
     project_dict = project.to_dict()
     project_dict['task_count'] = 0
 
@@ -514,10 +542,20 @@ def delete_project(project_id):
         if role != 'LEADER':
             return jsonify({'error': 'Team leader access required'}), 403
 
+    # Capture project info before deletion
+    project_info = {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': team_id
+    }
+
     # Delete all tasks for this project via Task Service
     delete_project_tasks(project_id)
 
     project.delete()
+
+    # Publish project deleted event
+    publish_event('project', 'deleted', project_info, user['id'])
 
     return jsonify({'message': 'Project deleted successfully'}), 200
 
