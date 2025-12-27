@@ -1,11 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { fetchAllUsers, activateUser, deactivateUser, changeUserRole, fetchTeams, createTeam, deleteTeam, fetchAllProjects, reassignProjectTeam } from '../services/api.js';
+import { fetchAllUsers, activateUser, deactivateUser, changeUserRole, fetchTeams, createTeam, deleteTeam, fetchAllProjects, createProject, reassignProjectTeam } from '../services/api.js';
 import { colors, getRoleColor } from '../config/colors.js';
 import { containerWide, section, sectionHeader, sectionTitle, buttonBase, buttonPrimary, buttonDanger, buttonSuccess, buttonCancel, table, th, td, modalOverlay, modalDialog, modalTitle, modalText, modalButtons, select, accessDenied, accessDeniedTitle, accessDeniedText } from '../styles/shared.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import TeamForm from '../components/TeamForm.jsx';
+import ProjectForm from '../components/ProjectForm.jsx';
+import Pagination from '../components/Pagination.jsx';
+
+const ITEMS_PER_PAGE = 10;
 
 const AdminPage = () => {
   const { user, refreshUser } = useAuth();
@@ -15,9 +19,19 @@ const AdminPage = () => {
   const [teams, setTeams] = useState([]);
   const [projects, setProjects] = useState([]);
   const [showTeamForm, setShowTeamForm] = useState(false);
+  const [showProjectForm, setShowProjectForm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [actionLoading, setActionLoading] = useState(null);
   const [projectReassign, setProjectReassign] = useState(null); // { projectId, currentTeamId }
+
+  // Pagination state
+  const [usersPage, setUsersPage] = useState(1);
+  const [teamsPage, setTeamsPage] = useState(1);
+  const [projectsPage, setProjectsPage] = useState(1);
+
+  // Helper to paginate arrays
+  const paginate = (items, page) =>
+    items.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
 
 
   // Fetch data on mount
@@ -111,13 +125,30 @@ const AdminPage = () => {
     }
   };
 
+  // Handle project creation
+  const handleCreateProject = async (teamId, projectData) => {
+    try {
+      await createProject(teamId, projectData);
+      setShowProjectForm(false);
+      // Reload projects
+      const projectsData = await fetchAllProjects();
+      setProjects(Array.isArray(projectsData) ? projectsData : projectsData?.projects || []);
+    } catch (err) {
+      setError(err.message || 'Failed to create project');
+    }
+  };
+
   // Handle team deletion
   const handleDeleteTeam = async (teamId) => {
     try {
       setActionLoading(`delete-${teamId}`);
       await deleteTeam(teamId);
       // Update local state
-      setTeams(prev => prev.filter(t => t.id !== teamId && t._id !== teamId));
+      const newTeams = teams.filter(t => t.id !== teamId && t._id !== teamId);
+      setTeams(newTeams);
+      // Reset to page 1 if current page becomes empty
+      const maxPage = Math.ceil(newTeams.length / ITEMS_PER_PAGE);
+      if (teamsPage > maxPage && maxPage > 0) setTeamsPage(maxPage);
       setDeleteConfirm(null);
     } catch (err) {
       setError(err.message || 'Failed to delete team');
@@ -245,7 +276,7 @@ const AdminPage = () => {
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
+            {paginate(users, usersPage).map((u) => (
               <tr key={u.id}>
                 <td style={td}>{u.username}</td>
                 <td style={td}>{u.email}</td>
@@ -306,6 +337,12 @@ const AdminPage = () => {
             )}
           </tbody>
         </table>
+        <Pagination
+          currentPage={usersPage}
+          totalItems={users.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onPageChange={setUsersPage}
+        />
       </div>
 
       {/* Team Management Section */}
@@ -330,7 +367,7 @@ const AdminPage = () => {
             </tr>
           </thead>
           <tbody>
-            {teams.map((team) => {
+            {paginate(teams, teamsPage).map((team) => {
               const teamId = team.id || team._id;
               return (
                 <tr key={teamId}>
@@ -360,12 +397,24 @@ const AdminPage = () => {
             )}
           </tbody>
         </table>
+        <Pagination
+          currentPage={teamsPage}
+          totalItems={teams.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onPageChange={setTeamsPage}
+        />
       </div>
 
       {/* Project Management Section */}
       <div style={section}>
         <div style={sectionHeader}>
           <h2 style={sectionTitle}>Project Management</h2>
+          <button
+            style={buttonPrimary}
+            onClick={() => setShowProjectForm(true)}
+          >
+            Create Project
+          </button>
         </div>
 
         <table style={table}>
@@ -378,7 +427,7 @@ const AdminPage = () => {
             </tr>
           </thead>
           <tbody>
-            {projects.map((project) => {
+            {paginate(projects, projectsPage).map((project) => {
               const projectId = project.id || project._id;
               const isOrphaned = !project.team_id;
               return (
@@ -450,6 +499,12 @@ const AdminPage = () => {
             )}
           </tbody>
         </table>
+        <Pagination
+          currentPage={projectsPage}
+          totalItems={projects.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onPageChange={setProjectsPage}
+        />
       </div>
 
       {/* Team Form Modal */}
@@ -458,6 +513,15 @@ const AdminPage = () => {
           users={users}
           onSubmit={handleCreateTeam}
           onCancel={() => setShowTeamForm(false)}
+        />
+      )}
+
+      {/* Project Form Modal */}
+      {showProjectForm && (
+        <ProjectForm
+          teams={teams}
+          onSubmit={handleCreateProject}
+          onCancel={() => setShowProjectForm(false)}
         />
       )}
 
