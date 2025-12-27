@@ -38,8 +38,8 @@ Team -> Project -> Task -> Comments[]
 
 ### Service Communication
 - **User Service**: Owns user data and team role mappings
-- **Team Service**: Calls User Service for member info, Task Service for cascade deletes
-- **Task Service**: Calls Team Service for project/team validation, User Service for names
+- **Team Service**: Calls User Service for member info, Task Service for project counts
+- **Task Service**: Owns projects, tasks, and comments. Calls Team Service for team validation
 
 ## Commands
 
@@ -85,8 +85,9 @@ curl http://localhost/api/teams/ -H "Authorization: Bearer <token>"
 | External Path | Internal Service | Internal Path |
 |---------------|------------------|---------------|
 | `/api/users/*` | user-service:5000 | `/*` |
+| `/api/teams/<id>/projects` | task-service:5000 | `/<id>/projects` |
 | `/api/teams/*` | team-service:5000 | `/*` |
-| `/api/projects/*` | team-service:5000 | `/projects/*` |
+| `/api/projects/*` | task-service:5000 | `/projects/*` |
 | `/api/tasks/*` | task-service:5000 | `/*` |
 | `/*` | frontend:3000 | `/*` |
 
@@ -97,10 +98,10 @@ curl http://localhost/api/teams/ -H "Authorization: Bearer <token>"
 - **team_roles**: id, user_id, team_id (MongoDB ObjectId string), role (LEADER/MEMBER)
 
 ### MongoDB (Team & Task Services)
-- **teams**: _id, name, description, created_at
-- **projects**: _id, name, description, team (ref), status, created_at
-- **tasks**: _id, title, description, status, priority, project_id, assignee_id, created_by, due_date, created_at, updated_at
-- **comments**: _id, task_id, author_id, text, created_at
+- **teams**: _id, name, description, created_at (Team Service)
+- **projects**: _id, name, description, team_id (string), status, created_at (Task Service)
+- **tasks**: _id, title, description, status, priority, project_id, assignee_id, created_by, due_date, created_at, updated_at (Task Service)
+- **comments**: _id, task_id, author_id, text, created_at (Task Service)
 
 ## Role System
 
@@ -121,8 +122,8 @@ User
 2. **Cross-DB References**: User.id (INT) stored in MongoDB documents. Foreign keys not enforced - handled at application level.
 
 3. **Cascade Deletes**:
-   - Team deletion -> removes all projects + team roles
-   - Project deletion -> calls Task Service to delete tasks
+   - Team deletion -> orphans projects (sets team_id=null) + removes team roles
+   - Project deletion -> deletes all tasks + comments (local to Task Service)
    - Task deletion -> deletes associated comments
 
 4. **Permission Checks**:

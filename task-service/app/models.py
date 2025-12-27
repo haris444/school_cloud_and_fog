@@ -2,6 +2,32 @@ from datetime import datetime, date
 from mongoengine import Document, StringField, IntField, DateTimeField, DateField
 
 
+class Project(Document):
+    """Project document for MongoDB."""
+    STATUS_CHOICES = ('ACTIVE', 'COMPLETED', 'ARCHIVED')
+
+    name = StringField(required=True, max_length=100)
+    description = StringField(max_length=500)
+    team_id = StringField(required=False)  # ObjectId as string, null = orphaned
+    status = StringField(default='ACTIVE', choices=STATUS_CHOICES)
+    created_at = DateTimeField(default=datetime.utcnow)
+
+    meta = {
+        'collection': 'projects',
+        'indexes': ['team_id']
+    }
+
+    def to_dict(self):
+        return {
+            'id': str(self.id),
+            'name': self.name,
+            'description': self.description,
+            'team_id': self.team_id,
+            'status': self.status,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
 class Comment(Document):
     """Comment document for task comments."""
     task_id = StringField(required=True)

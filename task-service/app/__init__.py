@@ -5,7 +5,7 @@ from datetime import datetime, date
 from flask import Flask, jsonify, request, Response
 
 from .db import init_db, get_client
-from .models import Task, Comment
+from .models import Task, Comment, Project
 from .auth import jwt_required, admin_required, get_current_user, get_auth_token, get_user_role_in_team, get_fresh_team_roles
 from . import team_client
 from .redis_client import get_pubsub, REDIS_CHANNEL
@@ -143,7 +143,13 @@ def enrich_comment(comment_dict, user_cache=None):
 
 def build_user_cache_from_team(project_id, token=None):
     """Build a user ID -> user dict cache from project's team members."""
-    members = team_client.get_project_team_members(project_id, token)
+    # Get team_id from local Project
+    project = Project.objects(id=project_id).first()
+    if not project or not project.team_id:
+        return {}
+
+    # Get team members from Team Service
+    members = team_client.get_team_members(project.team_id, token)
     cache = {}
     for member in members:
         user_id = member.get('user_id') or member.get('id')
@@ -153,11 +159,10 @@ def build_user_cache_from_team(project_id, token=None):
 
 
 def get_project_team_id(project_id):
-    """Get the team_id for a project from Team Service."""
-    token = get_auth_token()
-    project = team_client.get_project(project_id, token)
+    """Get the team_id for a project from local database."""
+    project = Project.objects(id=project_id).first()
     if project:
-        return project.get('team_id')
+        return project.team_id
     return None
 
 
@@ -283,9 +288,9 @@ def create_task():
     if priority not in ('LOW', 'MEDIUM', 'HIGH'):
         return jsonify({'error': 'Invalid priority value'}), 400
 
-    # Validate project exists
+    # Validate project exists (local query - Projects are now in Task Service)
     token = get_auth_token()
-    project = team_client.get_project(project_id, token)
+    project = Project.objects(id=project_id).first()
     if not project:
         return jsonify({'error': 'Project not found'}), 404
 
@@ -301,9 +306,9 @@ def create_task():
         except ValueError:
             return jsonify({'error': 'Invalid due_date format. Use YYYY-MM-DD'}), 400
 
-    # Validate assignee if provided
+    # Validate assignee if provided (use team_id from local project)
     if assignee_id:
-        if not team_client.is_user_team_member(project_id, assignee_id, token):
+        if project.team_id and not team_client.is_user_team_member_by_team(project.team_id, assignee_id, token):
             return jsonify({'error': 'Assignee is not a team member'}), 400
 
     # Create task
@@ -406,7 +411,9 @@ def update_task(task_id):
         assignee_id = data['assignee_id']
         if assignee_id:
             token = get_auth_token()
-            if not team_client.is_user_team_member(task.project_id, assignee_id, token):
+            # Get project to check team membership
+            project = Project.objects(id=task.project_id).first()
+            if project and project.team_id and not team_client.is_user_team_member_by_team(project.team_id, assignee_id, token):
                 return jsonify({'error': 'Assignee is not a team member'}), 400
         task.assignee_id = assignee_id
 
@@ -566,9 +573,10 @@ def assign_task(task_id):
     assignee_id = data.get('assignee_id')
     token = get_auth_token()
 
-    # Validate assignee if provided
+    # Validate assignee if provided (get project for team_id)
     if assignee_id:
-        if not team_client.is_user_team_member(task.project_id, assignee_id, token):
+        project = Project.objects(id=task.project_id).first()
+        if project and project.team_id and not team_client.is_user_team_member_by_team(project.team_id, assignee_id, token):
             return jsonify({'error': 'User is not a team member'}), 400
 
     # Track assigned_at timestamp changes
@@ -751,7 +759,418 @@ def delete_comment(task_id, comment_id):
     return jsonify({'message': 'Comment deleted successfully'}), 200
 
 
+# Project CRUD endpoints
+
+@app.route('/projects', methods=['POST'])
+@jwt_required
+def create_project():
+    """Create a project in a team (leader only)."""
+    user = get_current_user()
+    data = request.get_json()
+
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    name = data.get('name', '').strip()
+    description = data.get('description', '').strip() if data.get('description') else None
+    team_id = data.get('team_id')
+
+    if not name:
+        return jsonify({'error': 'name is required'}), 400
+    if not team_id:
+        return jsonify({'error': 'team_id is required'}), 400
+    if len(name) > 100:
+        return jsonify({'error': 'name must be at most 100 characters'}), 400
+    if description and len(description) > 500:
+        return jsonify({'error': 'description must be at most 500 characters'}), 400
+
+    # Validate team exists
+    team = team_client.get_team(team_id)
+    if not team:
+        return jsonify({'error': 'Team not found'}), 404
+
+    # Check leader permission
+    if not user['is_admin']:
+        role = get_user_role_in_team(team_id)
+        if role != 'LEADER':
+            return jsonify({'error': 'Team leader access required'}), 403
+
+    project = Project(name=name, description=description, team_id=team_id, status='ACTIVE')
+    project.save()
+
+    # Publish project.created event
+    publish_event('project', 'created', {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': team_id
+    }, user['id'])
+
+    project_dict = project.to_dict()
+    project_dict['task_count'] = 0
+
+    return jsonify(project_dict), 201
+
+
+@app.route('/<team_id>/projects', methods=['POST'])
+@jwt_required
+def create_project_in_team(team_id):
+    """Create a project in a team (leader only) - alternate route."""
+    user = get_current_user()
+    data = request.get_json() or {}
+
+    # Inject team_id from URL
+    data['team_id'] = team_id
+
+    name = data.get('name', '').strip()
+    description = data.get('description', '').strip() if data.get('description') else None
+
+    if not name:
+        return jsonify({'error': 'name is required'}), 400
+    if len(name) > 100:
+        return jsonify({'error': 'name must be at most 100 characters'}), 400
+    if description and len(description) > 500:
+        return jsonify({'error': 'description must be at most 500 characters'}), 400
+
+    # Validate team exists
+    team = team_client.get_team(team_id)
+    if not team:
+        return jsonify({'error': 'Team not found'}), 404
+
+    # Check leader permission
+    if not user['is_admin']:
+        role = get_user_role_in_team(team_id)
+        if role != 'LEADER':
+            return jsonify({'error': 'Team leader access required'}), 403
+
+    project = Project(name=name, description=description, team_id=team_id, status='ACTIVE')
+    project.save()
+
+    # Publish project.created event
+    publish_event('project', 'created', {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': team_id
+    }, user['id'])
+
+    project_dict = project.to_dict()
+    project_dict['task_count'] = 0
+
+    return jsonify(project_dict), 201
+
+
+@app.route('/projects', methods=['GET'])
+@jwt_required
+def list_all_projects():
+    """List all accessible projects based on user permissions."""
+    user = get_current_user()
+    token = get_auth_token()
+
+    if user['is_admin']:
+        projects = Project.objects.all()
+    else:
+        # Get user's teams
+        fresh_team_roles = get_fresh_team_roles(user['id'])
+        team_ids = [role['team_id'] for role in fresh_team_roles]
+        if not team_ids:
+            return jsonify({'projects': [], 'total': 0}), 200
+        projects = Project.objects(team_id__in=team_ids)
+
+    result = []
+    for project in projects:
+        project_dict = project.to_dict()
+        project_dict['is_orphaned'] = project.team_id is None
+        # Get team name
+        if project.team_id:
+            team_info = team_client.get_team(project.team_id, token)
+            project_dict['team_name'] = team_info.get('name') if team_info else None
+        else:
+            project_dict['team_name'] = None
+        project_dict['task_count'] = Task.objects(project_id=str(project.id)).count()
+        result.append(project_dict)
+
+    return jsonify({'projects': result, 'total': len(result)}), 200
+
+
+@app.route('/<team_id>/projects', methods=['GET'])
+@jwt_required
+def list_team_projects(team_id):
+    """List projects in a team (members only)."""
+    user = get_current_user()
+
+    # Validate team exists
+    team = team_client.get_team(team_id)
+    if not team:
+        return jsonify({'error': 'Team not found'}), 404
+
+    # Check membership
+    if not user['is_admin']:
+        role = get_user_role_in_team(team_id)
+        if role not in ('LEADER', 'MEMBER'):
+            return jsonify({'error': 'Team membership required'}), 403
+
+    projects = Project.objects(team_id=team_id)
+
+    result = []
+    for project in projects:
+        project_dict = project.to_dict()
+        project_dict['task_count'] = Task.objects(project_id=str(project.id)).count()
+        result.append(project_dict)
+
+    return jsonify(result), 200
+
+
+@app.route('/projects/<project_id>', methods=['GET'])
+@jwt_required
+def get_project(project_id):
+    """Get project details."""
+    user = get_current_user()
+
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    # Handle orphaned projects
+    if not project.team_id:
+        if not user['is_admin']:
+            return jsonify({'error': 'Admin access required for orphaned projects'}), 403
+    else:
+        # Check member permission
+        if not user['is_admin']:
+            role = get_user_role_in_team(project.team_id)
+            if role not in ('LEADER', 'MEMBER'):
+                return jsonify({'error': 'Team membership required'}), 403
+
+    project_dict = project.to_dict()
+    project_dict['task_count'] = Task.objects(project_id=project_id).count()
+
+    return jsonify(project_dict), 200
+
+
+@app.route('/projects/<project_id>', methods=['PUT'])
+@jwt_required
+def update_project(project_id):
+    """Update a project (leader or admin only)."""
+    user = get_current_user()
+
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    # Check permission
+    if not user['is_admin']:
+        if not project.team_id:
+            return jsonify({'error': 'Only admins can update orphaned projects'}), 403
+        role = get_user_role_in_team(project.team_id)
+        if role != 'LEADER':
+            return jsonify({'error': 'Team leader access required'}), 403
+
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    name = data.get('name', '').strip() if data.get('name') else None
+    description = data.get('description')
+
+    if name:
+        if len(name) > 100:
+            return jsonify({'error': 'name must be at most 100 characters'}), 400
+        project.name = name
+
+    if description is not None:
+        if len(description) > 500:
+            return jsonify({'error': 'description must be at most 500 characters'}), 400
+        project.description = description.strip() if description else None
+
+    project.save()
+
+    # Publish project updated event
+    publish_event('project', 'updated', {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': project.team_id
+    }, user['id'])
+
+    project_dict = project.to_dict()
+    project_dict['task_count'] = Task.objects(project_id=project_id).count()
+
+    return jsonify(project_dict), 200
+
+
+@app.route('/projects/<project_id>/status', methods=['PUT'])
+@jwt_required
+def update_project_status(project_id):
+    """Change project status (leader only)."""
+    user = get_current_user()
+
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    # Check leader permission
+    if not user['is_admin']:
+        if not project.team_id:
+            return jsonify({'error': 'Only admins can update orphaned projects'}), 403
+        role = get_user_role_in_team(project.team_id)
+        if role != 'LEADER':
+            return jsonify({'error': 'Team leader access required'}), 403
+
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    status = data.get('status')
+    if not status:
+        return jsonify({'error': 'status is required'}), 400
+    if status not in ('ACTIVE', 'COMPLETED', 'ARCHIVED'):
+        return jsonify({'error': 'status must be ACTIVE, COMPLETED, or ARCHIVED'}), 400
+
+    project.status = status
+    project.save()
+
+    # Publish project status updated event
+    publish_event('project', 'updated', {
+        'id': str(project.id),
+        'name': project.name,
+        'status': project.status,
+        'team_id': project.team_id
+    }, user['id'])
+
+    project_dict = project.to_dict()
+    project_dict['task_count'] = Task.objects(project_id=project_id).count()
+
+    return jsonify(project_dict), 200
+
+
+@app.route('/projects/<project_id>/team', methods=['PUT'])
+@jwt_required
+def reassign_project_team(project_id):
+    """Reassign a project to a different team."""
+    user = get_current_user()
+
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'Request body required'}), 400
+
+    new_team_id = data.get('team_id')
+    old_team_id = project.team_id
+    old_team_name = None
+    if old_team_id:
+        old_team = team_client.get_team(old_team_id)
+        old_team_name = old_team.get('name') if old_team else None
+
+    # Validate new team if provided
+    new_team = None
+    if new_team_id:
+        new_team = team_client.get_team(new_team_id)
+        if not new_team:
+            return jsonify({'error': 'Target team not found'}), 404
+
+    # Permission check
+    if not user['is_admin']:
+        if old_team_id:
+            return jsonify({'error': 'Only admins can reassign projects from existing teams'}), 403
+        if not new_team_id:
+            return jsonify({'error': 'Only admins can orphan projects'}), 403
+        role = get_user_role_in_team(new_team_id)
+        if role != 'LEADER':
+            return jsonify({'error': 'You must be a leader of the target team'}), 403
+
+    # Update project team
+    project.team_id = new_team_id
+    project.save()
+
+    # Publish project updated event
+    publish_event('project', 'updated', {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': new_team_id,
+        'old_team_id': old_team_id,
+        'reassigned': True
+    }, user['id'])
+
+    project_dict = project.to_dict()
+    project_dict['is_orphaned'] = project.team_id is None
+    project_dict['team_name'] = new_team.get('name') if new_team else None
+    project_dict['old_team_name'] = old_team_name
+    project_dict['task_count'] = Task.objects(project_id=project_id).count()
+
+    return jsonify(project_dict), 200
+
+
+@app.route('/projects/<project_id>', methods=['DELETE'])
+@jwt_required
+def delete_project(project_id):
+    """Delete a project with cascade (leader only)."""
+    user = get_current_user()
+
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    # Check leader permission
+    if not user['is_admin']:
+        if not project.team_id:
+            return jsonify({'error': 'Only admins can delete orphaned projects'}), 403
+        role = get_user_role_in_team(project.team_id)
+        if role != 'LEADER':
+            return jsonify({'error': 'Team leader access required'}), 403
+
+    # Capture project info before deletion
+    project_info = {
+        'id': str(project.id),
+        'name': project.name,
+        'team_id': project.team_id
+    }
+
+    # Cascade delete: comments for each task, then tasks, then project
+    tasks = Task.objects(project_id=project_id)
+    for task in tasks:
+        Comment.objects(task_id=str(task.id)).delete()
+    Task.objects(project_id=project_id).delete()
+
+    project.delete()
+
+    # Publish project deleted event
+    publish_event('project', 'deleted', project_info, user['id'])
+
+    return jsonify({'message': 'Project deleted successfully'}), 200
+
+
 # Internal endpoints for cross-service communication
+
+@app.route('/internal/projects/<project_id>', methods=['GET'])
+def internal_get_project(project_id):
+    """Get project details for internal service calls."""
+    project = Project.objects(id=project_id).first()
+    if not project:
+        return jsonify({'error': 'Project not found'}), 404
+
+    return jsonify({
+        'id': str(project.id),
+        'name': project.name,
+        'description': project.description,
+        'team_id': project.team_id,
+        'status': project.status
+    }), 200
+
+
+@app.route('/internal/projects/count-by-team/<team_id>', methods=['GET'])
+def internal_count_projects(team_id):
+    """Count projects in a team (for Team Service)."""
+    count = Project.objects(team_id=team_id).count()
+    return jsonify({'count': count}), 200
+
+
+@app.route('/internal/projects/orphan-by-team/<team_id>', methods=['PUT'])
+def internal_orphan_projects(team_id):
+    """Orphan all projects for a team (called by Team Service on team delete)."""
+    count = Project.objects(team_id=team_id).update(set__team_id=None)
+    return jsonify({'count': count}), 200
+
 
 @app.route('/internal/tasks/project/<project_id>', methods=['DELETE'])
 def internal_delete_project_tasks(project_id):
@@ -786,12 +1205,11 @@ def internal_unassign_user_tasks(user_id):
     tasks = Task.objects(assignee_id=user_id)
 
     updated_count = 0
-    token = get_auth_token()
 
     for task in tasks:
-        # Check if task's project belongs to the specified team
-        project = team_client.get_project(task.project_id, token)
-        if project and project.get('team_id') == team_id:
+        # Check if task's project belongs to the specified team (local query)
+        project = Project.objects(id=task.project_id).first()
+        if project and project.team_id == team_id:
             task.assignee_id = None
             task.save()
             updated_count += 1
@@ -905,12 +1323,12 @@ def get_metrics():
 
     if user['is_admin']:
         # Admin can see all teams
-        # Also get teams from all projects in tasks
+        # Also get teams from all projects in tasks (local query)
         accessible_team_ids = set()
         for t in all_tasks:
-            project = team_client.get_project(t.project_id, token)
-            if project:
-                accessible_team_ids.add(project.get('team_id'))
+            project = Project.objects(id=t.project_id).first()
+            if project and project.team_id:
+                accessible_team_ids.add(project.team_id)
     else:
         # Non-admin can only see their teams
         accessible_team_ids = {tr['team_id'] for tr in fresh_team_roles}
@@ -928,10 +1346,10 @@ def get_metrics():
     for task in all_tasks:
         project_id = task.project_id
 
-        # Get team_id for project (with caching)
+        # Get team_id for project (with caching - local query)
         if project_id not in project_team_cache:
-            project = team_client.get_project(project_id, token)
-            project_team_cache[project_id] = project.get('team_id') if project else None
+            project = Project.objects(id=project_id).first()
+            project_team_cache[project_id] = project.team_id if project else None
 
         team_id = project_team_cache[project_id]
 

@@ -152,7 +152,7 @@ export const fetchTeamProjects = async (teamId) => {
 };
 
 export const fetchAllProjects = async () => {
-  return apiFetch('/teams/projects');
+  return apiFetch('/projects/');
 };
 
 export const fetchProject = async (projectId) => {

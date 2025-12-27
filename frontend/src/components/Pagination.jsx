@@ -83,7 +83,7 @@ const Pagination = ({ currentPage, totalItems, itemsPerPage, onPageChange }) => 
   const buttonActiveStyle = {
     ...buttonStyle,
     backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    border: `1px solid ${colors.primary}`,
     color: '#ffffff'
   };
 

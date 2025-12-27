@@ -110,6 +110,7 @@ services:
       - MONGO_DB=${MONGO_DB}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - TEAM_SERVICE_URL=http://team-service:5000
+      - USER_SERVICE_URL=http://user-service:5000
       - REDIS_HOST=redis
       - REDIS_PORT=6379
     volumes:
