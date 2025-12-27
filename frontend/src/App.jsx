@@ -16,6 +16,7 @@ import TaskDetailPage from './pages/TaskDetailPage.jsx';
 import TaskEditPage from './pages/TaskEditPage.jsx';
 import MyTasksPage from './pages/MyTasksPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
+import ProjectsPage from './pages/ProjectsPage.jsx';
 
 function App() {
   return (
@@ -55,6 +56,16 @@ function App() {
               <ProtectedRoute>
                 <Layout>
                   <TeamsPage />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/projects"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <ProjectsPage />
                 </Layout>
               </ProtectedRoute>
             }

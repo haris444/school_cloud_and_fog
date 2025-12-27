@@ -133,9 +133,26 @@ export const removeTeamMember = async (teamId, userId) => {
   });
 };
 
+export const leaveTeam = async (teamId) => {
+  return apiFetch(`/teams/${teamId}/leave`, {
+    method: 'DELETE',
+  });
+};
+
+export const promoteToLeader = async (teamId, userId) => {
+  return apiFetch(`/teams/${teamId}/members/${userId}/role`, {
+    method: 'PUT',
+    body: JSON.stringify({ role: 'LEADER' }),
+  });
+};
+
 // Project APIs
 export const fetchTeamProjects = async (teamId) => {
   return apiFetch(`/teams/${teamId}/projects`);
+};
+
+export const fetchAllProjects = async () => {
+  return apiFetch('/teams/projects');
 };
 
 export const fetchProject = async (projectId) => {
@@ -146,6 +163,13 @@ export const createProject = async (teamId, data) => {
   return apiFetch(`/teams/${teamId}/projects`, {
     method: 'POST',
     body: JSON.stringify(data),
+  });
+};
+
+export const reassignProjectTeam = async (projectId, teamId) => {
+  return apiFetch(`/projects/${projectId}/team`, {
+    method: 'PUT',
+    body: JSON.stringify({ team_id: teamId }),
   });
 };
 

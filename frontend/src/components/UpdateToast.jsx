@@ -2,24 +2,27 @@ import { useEffect, useState } from 'react';
 import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
 
 function UpdateToast() {
-  const { toastMessage, clearToast, isConnected } = useLiveUpdateContext();
+  const { toastMessage, toastType, clearToast, isConnected } = useLiveUpdateContext();
   const [visible, setVisible] = useState(false);
   const [displayMessage, setDisplayMessage] = useState('');
+  const [displayType, setDisplayType] = useState('info');
 
   useEffect(() => {
     if (toastMessage) {
       setDisplayMessage(toastMessage);
+      setDisplayType(toastType || 'info');
       setVisible(true);
 
-      // Auto-dismiss after 3 seconds
+      // Auto-dismiss after 3 seconds (5 seconds for warnings)
+      const dismissTime = toastType === 'warning' ? 5000 : 3000;
       const timer = setTimeout(() => {
         setVisible(false);
         setTimeout(clearToast, 300); // Clear after fade out
-      }, 3000);
+      }, dismissTime);
 
       return () => clearTimeout(timer);
     }
-  }, [toastMessage, clearToast]);
+  }, [toastMessage, toastType, clearToast]);
 
   const handleDismiss = () => {
     setVisible(false);
@@ -59,8 +62,8 @@ function UpdateToast() {
       {displayMessage && (
         <div
           style={{
-            backgroundColor: '#1f2937',
-            color: '#f3f4f6',
+            backgroundColor: displayType === 'warning' ? '#f59e0b' : displayType === 'error' ? '#ef4444' : '#1f2937',
+            color: displayType === 'warning' ? '#1f2937' : '#f3f4f6',
             padding: '12px 16px',
             borderRadius: '8px',
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
@@ -70,7 +73,7 @@ function UpdateToast() {
             opacity: visible ? 1 : 0,
             transform: visible ? 'translateY(0)' : 'translateY(10px)',
             transition: 'opacity 0.3s ease, transform 0.3s ease',
-            maxWidth: '300px'
+            maxWidth: displayType === 'warning' ? '400px' : '300px'
           }}
         >
           <span style={{ flex: 1 }}>{displayMessage}</span>

@@ -33,7 +33,7 @@ class Project(Document):
 
     name = StringField(required=True, max_length=100)
     description = StringField(max_length=500)
-    team = ReferenceField(Team, required=True)
+    team = ReferenceField(Team, required=False)  # Optional - null means orphaned project
     status = StringField(default='ACTIVE', choices=STATUS_CHOICES)
     created_at = DateTimeField(default=datetime.utcnow)
 

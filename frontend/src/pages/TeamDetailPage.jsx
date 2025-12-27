@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { fetchTeam, fetchTeamProjects, addTeamMember, removeTeamMember, createProject, fetchAllUsers } from '../services/api.js';
+import { fetchTeam, fetchTeamProjects, addTeamMember, removeTeamMember, createProject, fetchAllUsers, leaveTeam, promoteToLeader, fetchAllProjects, reassignProjectTeam } from '../services/api.js';
 import { colors, getRoleColor } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
@@ -27,6 +27,18 @@ const TeamDetailPage = () => {
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
   const [creatingProject, setCreatingProject] = useState(false);
+
+  // For leaving team
+  const [leavingTeam, setLeavingTeam] = useState(false);
+
+  // For promoting to leader
+  const [promotingUser, setPromotingUser] = useState(null);
+
+  // For adopting orphaned projects
+  const [showAdoptProject, setShowAdoptProject] = useState(false);
+  const [orphanedProjects, setOrphanedProjects] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [adoptingProject, setAdoptingProject] = useState(false);
 
   // Check if current user is a leader of this team
   const isLeader = user?.team_roles?.some(
@@ -124,6 +136,83 @@ const TeamDetailPage = () => {
     }
   };
 
+  // Check if current user is the last leader
+  const isLastLeader = () => {
+    if (!team?.members) return false;
+    const currentMember = team.members.find(m => (m.user_id || m.id) === user?.id);
+    if (!currentMember || currentMember.role !== 'LEADER') return false;
+    const leaderCount = team.members.filter(m => m.role === 'LEADER').length;
+    return leaderCount <= 1;
+  };
+
+  const handleLeaveTeam = async () => {
+    if (isLastLeader()) {
+      setError('Cannot leave team: you are the last leader. Promote another member first.');
+      return;
+    }
+    if (!window.confirm('Are you sure you want to leave this team? You will lose access to all projects and tasks.')) return;
+    try {
+      setLeavingTeam(true);
+      await leaveTeam(teamId);
+      // Refresh user data and redirect to teams list
+      await refreshUser();
+      navigate('/teams');
+    } catch (err) {
+      setError(err.message || 'Failed to leave team');
+    } finally {
+      setLeavingTeam(false);
+    }
+  };
+
+  const handlePromoteToLeader = async (userId) => {
+    const member = team.members.find(m => (m.user_id || m.id) === userId);
+    if (!window.confirm(`Are you sure you want to promote ${member?.username || 'this user'} to leader?`)) return;
+    try {
+      setPromotingUser(userId);
+      await promoteToLeader(teamId, userId);
+      // Reload team data
+      const teamData = await fetchTeam(teamId);
+      setTeam(teamData);
+    } catch (err) {
+      setError(err.message || 'Failed to promote member');
+    } finally {
+      setPromotingUser(null);
+    }
+  };
+
+  const handleAdoptProjectClick = async () => {
+    if (!showAdoptProject) {
+      try {
+        // Fetch all projects and filter for orphaned ones
+        const data = await fetchAllProjects();
+        const orphaned = (data.projects || []).filter(p => p.is_orphaned);
+        setOrphanedProjects(orphaned);
+      } catch (err) {
+        setError('Failed to load orphaned projects');
+        return;
+      }
+    }
+    setShowAdoptProject(!showAdoptProject);
+    setSelectedProjectId('');
+  };
+
+  const handleAdoptProject = async () => {
+    if (!selectedProjectId) return;
+    try {
+      setAdoptingProject(true);
+      await reassignProjectTeam(selectedProjectId, teamId);
+      // Reload projects
+      const projectsData = await fetchTeamProjects(teamId);
+      setProjects(projectsData);
+      setShowAdoptProject(false);
+      setSelectedProjectId('');
+    } catch (err) {
+      setError(err.message || 'Failed to adopt project');
+    } finally {
+      setAdoptingProject(false);
+    }
+  };
+
   // Styles
   const pageStyle = {
     maxWidth: '1000px',
@@ -205,6 +294,32 @@ const TeamDetailPage = () => {
     backgroundColor: colors.error,
     padding: '4px 10px',
     fontSize: '12px',
+  };
+
+  const warningButtonStyle = {
+    ...buttonStyle,
+    backgroundColor: '#f59e0b',
+    padding: '4px 10px',
+    fontSize: '12px',
+  };
+
+  const leaveButtonStyle = {
+    ...buttonStyle,
+    backgroundColor: colors.textSecondary,
+    padding: '4px 10px',
+    fontSize: '12px',
+  };
+
+  const disabledButtonStyle = {
+    ...leaveButtonStyle,
+    opacity: 0.5,
+    cursor: 'not-allowed',
+  };
+
+  const memberActionsStyle = {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'center',
   };
 
   const memberListStyle = {
@@ -378,26 +493,57 @@ const TeamDetailPage = () => {
 
         {team.members && team.members.length > 0 ? (
           <div style={memberListStyle}>
-            {team.members.map((member) => (
-              <div key={member.user_id || member.id} style={memberItemStyle}>
-                <div style={memberInfoStyle}>
-                  <span style={memberNameStyle}>
-                    {member.username || `User ${member.user_id}`}
-                  </span>
-                  <span style={roleBadgeStyle(member.role || 'MEMBER')}>
-                    {member.role || 'MEMBER'}
-                  </span>
+            {team.members.map((member) => {
+              const memberId = member.user_id || member.id;
+              const isCurrentUser = memberId === user?.id;
+              const isMemberLeader = member.role === 'LEADER';
+
+              return (
+                <div key={memberId} style={memberItemStyle}>
+                  <div style={memberInfoStyle}>
+                    <span style={memberNameStyle}>
+                      {member.username || `User ${memberId}`}
+                      {isCurrentUser && ' (You)'}
+                    </span>
+                    <span style={roleBadgeStyle(member.role || 'MEMBER')}>
+                      {member.role || 'MEMBER'}
+                    </span>
+                  </div>
+                  <div style={memberActionsStyle}>
+                    {/* Make Leader button - visible to leaders/admins for non-leader members */}
+                    {isLeader && !isMemberLeader && !isCurrentUser && (
+                      <button
+                        style={warningButtonStyle}
+                        onClick={() => handlePromoteToLeader(memberId)}
+                        disabled={promotingUser === memberId}
+                      >
+                        {promotingUser === memberId ? 'Promoting...' : 'Make Leader'}
+                      </button>
+                    )}
+                    {/* Leave button - visible only for current user */}
+                    {isCurrentUser && (
+                      <button
+                        style={isLastLeader() ? disabledButtonStyle : leaveButtonStyle}
+                        onClick={handleLeaveTeam}
+                        disabled={leavingTeam || isLastLeader()}
+                        title={isLastLeader() ? 'Cannot leave: you are the last leader. Promote another member first.' : 'Leave this team'}
+                      >
+                        {leavingTeam ? 'Leaving...' : 'Leave'}
+                      </button>
+                    )}
+                    {/* Remove button - visible to leaders for other members (not leaders) */}
+                    {isLeader && !isMemberLeader && !isCurrentUser && (
+                      <button
+                        style={dangerButtonStyle}
+                        onClick={() => handleRemoveMember(memberId)}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {isLeader && member.role !== 'LEADER' && (
-                  <button
-                    style={dangerButtonStyle}
-                    onClick={() => handleRemoveMember(member.user_id || member.id)}
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <p style={emptyStyle}>No members in this team</p>
@@ -409,14 +555,59 @@ const TeamDetailPage = () => {
         <div style={sectionHeaderStyle}>
           <h2 style={sectionTitleStyle}>Projects ({projects.length})</h2>
           {isLeader && (
-            <button
-              style={buttonStyle}
-              onClick={() => setShowCreateProject(!showCreateProject)}
-            >
-              {showCreateProject ? 'Cancel' : 'Create Project'}
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                style={secondaryButtonStyle}
+                onClick={handleAdoptProjectClick}
+              >
+                {showAdoptProject ? 'Cancel' : 'Adopt Project'}
+              </button>
+              <button
+                style={buttonStyle}
+                onClick={() => setShowCreateProject(!showCreateProject)}
+              >
+                {showCreateProject ? 'Cancel' : 'Create Project'}
+              </button>
+            </div>
           )}
         </div>
+
+        {showAdoptProject && (
+          <div style={formContainerStyle}>
+            <p style={{ fontSize: '13px', color: colors.textSecondary, marginBottom: '12px' }}>
+              Adopt an orphaned project (projects without a team):
+            </p>
+            {orphanedProjects.length > 0 ? (
+              <>
+                <select
+                  style={selectStyle}
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                >
+                  <option value="">Select a project to adopt</option>
+                  {orphanedProjects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} {p.description ? `- ${p.description.substring(0, 50)}...` : ''}
+                    </option>
+                  ))}
+                </select>
+                <div style={formButtonsStyle}>
+                  <button
+                    style={buttonStyle}
+                    onClick={handleAdoptProject}
+                    disabled={!selectedProjectId || adoptingProject}
+                  >
+                    {adoptingProject ? 'Adopting...' : 'Adopt'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p style={{ fontSize: '13px', color: colors.textMuted }}>
+                No orphaned projects available to adopt.
+              </p>
+            )}
+          </div>
+        )}
 
         {showCreateProject && (
           <form style={formContainerStyle} onSubmit={handleCreateProject}>

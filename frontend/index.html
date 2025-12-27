@@ -4,6 +4,35 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PMS - Project Management System</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body, #root { min-height: 100vh; }
+      body { background-color: #F9F1E8; }
+
+      /* Responsive breakpoints */
+      @media (max-width: 1024px) {
+        .responsive-grid { grid-template-columns: repeat(2, 1fr) !important; }
+        .responsive-container { padding: 16px !important; }
+      }
+
+      @media (max-width: 768px) {
+        .responsive-grid { grid-template-columns: 1fr !important; }
+        .responsive-charts-grid { grid-template-columns: 1fr !important; }
+        .responsive-hide-mobile { display: none !important; }
+        .responsive-stack { flex-direction: column !important; gap: 12px !important; }
+        .responsive-full-width { width: 100% !important; min-width: unset !important; }
+        .responsive-container { padding: 12px !important; }
+        .responsive-text-sm { font-size: 14px !important; }
+        .responsive-table { display: block; overflow-x: auto; }
+      }
+
+      @media (max-width: 480px) {
+        .responsive-container { padding: 8px !important; }
+        .responsive-card { padding: 16px !important; }
+        .responsive-title { font-size: 20px !important; }
+        .responsive-text-xs { font-size: 12px !important; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
-import { fetchTask, fetchComments, addComment, deleteComment, updateTaskStatus, updateTask } from '../services/api.js';
+import { fetchTask, fetchComments, addComment, deleteComment, updateTaskStatus, updateTask, fetchProject, fetchTeam } from '../services/api.js';
 import { colors, getStatusColor, getPriorityColor } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
@@ -19,6 +19,8 @@ const TaskDetailPage = () => {
 
   const [task, setTask] = useState(null);
   const [comments, setComments] = useState([]);
+  const [projectName, setProjectName] = useState(null);
+  const [teamName, setTeamName] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [statusUpdating, setStatusUpdating] = useState(false);
@@ -115,6 +117,24 @@ const TaskDetailPage = () => {
 
         setTask(taskData);
         setComments(Array.isArray(commentsData) ? commentsData : commentsData?.comments || []);
+
+        // Fetch project and team names
+        if (taskData.project_id) {
+          try {
+            const projectData = await fetchProject(taskData.project_id);
+            setProjectName(projectData.name || null);
+            if (projectData.team_id) {
+              try {
+                const teamData = await fetchTeam(projectData.team_id);
+                setTeamName(teamData.name || null);
+              } catch {
+                // Team fetch failed - leave as null
+              }
+            }
+          } catch {
+            // Project fetch failed - leave as null
+          }
+        }
       } catch (err) {
         setError(err.message || 'Failed to load task details');
       } finally {
@@ -395,14 +415,14 @@ const TaskDetailPage = () => {
           <div style={detailItemStyle}>
             <span style={detailLabelStyle}>Project</span>
             <span style={detailValueStyle}>
-              {task.project_name || task.project || 'N/A'}
+              {projectName || task.project_name || task.project || 'N/A'}
             </span>
           </div>
 
           <div style={detailItemStyle}>
             <span style={detailLabelStyle}>Team</span>
             <span style={detailValueStyle}>
-              {task.team_name || task.team || 'N/A'}
+              {teamName || task.team_name || task.team || 'N/A'}
             </span>
           </div>
 

@@ -1,14 +1,21 @@
-import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext.jsx';
 import { useLiveUpdates } from '../hooks/useLiveUpdates.js';
 
 const LiveUpdateContext = createContext(null);
 
 export function LiveUpdateProvider({ children }) {
-  const { token, isAuthenticated } = useAuth();
+  const { token, isAuthenticated, user, refreshUser } = useAuth();
   const { isConnected, lastEvent, reconnect } = useLiveUpdates(isAuthenticated ? token : null);
   const [toastMessage, setToastMessage] = useState(null);
+  const [toastType, setToastType] = useState('info'); // 'info' | 'warning' | 'error'
   const [eventHandlers, setEventHandlers] = useState({});
+  const userIdRef = useRef(null);
+
+  // Keep user ID in ref to avoid stale closures
+  useEffect(() => {
+    userIdRef.current = user?.id;
+  }, [user?.id]);
 
   // Format event for toast display
   const formatEventMessage = useCallback((event) => {
@@ -37,14 +44,24 @@ export function LiveUpdateProvider({ children }) {
   // Process incoming events
   useEffect(() => {
     if (lastEvent) {
-      // Show toast notification
-      const message = formatEventMessage(lastEvent);
-      if (message) {
-        setToastMessage(message);
+      const { type, action, data } = lastEvent;
+
+      // Special handling: current user was removed from a team
+      if (type === 'member' && action === 'removed' && data?.user_id === userIdRef.current) {
+        setToastMessage('You have been removed from a team. Your access to its projects and tasks has been revoked.');
+        setToastType('warning');
+        // Refresh user data to update team_roles
+        refreshUser();
+      } else {
+        // Show regular toast notification
+        const message = formatEventMessage(lastEvent);
+        if (message) {
+          setToastMessage(message);
+          setToastType('info');
+        }
       }
 
       // Notify registered handlers
-      const { type, action } = lastEvent;
       const key = `${type}.${action}`;
       if (eventHandlers[key]) {
         eventHandlers[key].forEach(handler => handler(lastEvent));
@@ -54,7 +71,7 @@ export function LiveUpdateProvider({ children }) {
         eventHandlers[type].forEach(handler => handler(lastEvent));
       }
     }
-  }, [lastEvent, formatEventMessage, eventHandlers]);
+  }, [lastEvent, formatEventMessage, eventHandlers, refreshUser]);
 
   // Register an event handler
   const onEvent = useCallback((eventKey, handler) => {
@@ -87,10 +104,11 @@ export function LiveUpdateProvider({ children }) {
     isConnected,
     lastEvent,
     toastMessage,
+    toastType,
     clearToast,
     onEvent,
     reconnect
-  }), [isConnected, lastEvent, toastMessage, clearToast, onEvent, reconnect]);
+  }), [isConnected, lastEvent, toastMessage, toastType, clearToast, onEvent, reconnect]);
 
   return (
     <LiveUpdateContext.Provider value={value}>

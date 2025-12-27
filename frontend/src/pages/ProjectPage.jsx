@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLiveUpdateContext } from '../context/LiveUpdateContext.jsx';
-import { fetchTasks, createTask, fetchProject, fetchTeam } from '../services/api.js';
+import { fetchTasks, createTask, fetchProject, fetchTeam, fetchTeams, reassignProjectTeam } from '../services/api.js';
 import { colors } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
@@ -18,6 +18,7 @@ const ProjectPage = () => {
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
+  const [teamName, setTeamName] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showTaskForm, setShowTaskForm] = useState(false);
@@ -25,6 +26,12 @@ const ProjectPage = () => {
   // Filter state
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
+
+  // Team reassignment state (admin only)
+  const [showReassign, setShowReassign] = useState(false);
+  const [allTeams, setAllTeams] = useState([]);
+  const [selectedTeamId, setSelectedTeamId] = useState('');
+  const [reassigning, setReassigning] = useState(false);
 
   // Check if user is a leader (can create tasks)
   const isLeader = user?.is_admin || user?.team_roles?.some(r => r.role === 'LEADER');
@@ -59,6 +66,7 @@ const ProjectPage = () => {
           try {
             const teamData = await fetchTeam(projectData.team_id);
             setTeamMembers(teamData.members || []);
+            setTeamName(teamData.name || null);
           } catch {
             // Team members not available - will use empty array
           }
@@ -114,6 +122,46 @@ const ProjectPage = () => {
     await createTask(newTask);
     setShowTaskForm(false);
     await loadTasks();
+  };
+
+  // Handle showing team reassignment (admin only)
+  const handleShowReassign = async () => {
+    if (!showReassign) {
+      try {
+        const teamsData = await fetchTeams();
+        setAllTeams(teamsData || []);
+        setSelectedTeamId(project?.team_id || '');
+      } catch (err) {
+        setError('Failed to load teams');
+        return;
+      }
+    }
+    setShowReassign(!showReassign);
+  };
+
+  // Handle team reassignment
+  const handleReassignTeam = async () => {
+    try {
+      setReassigning(true);
+      // Pass null to orphan the project, or the new team ID
+      const newTeamId = selectedTeamId || null;
+      await reassignProjectTeam(projectId, newTeamId);
+      // Reload project data
+      const projectData = await fetchProject(projectId);
+      setProject(projectData);
+      // Reload team members if assigned to a team
+      if (projectData.team_id) {
+        const teamData = await fetchTeam(projectData.team_id);
+        setTeamMembers(teamData.members || []);
+      } else {
+        setTeamMembers([]);
+      }
+      setShowReassign(false);
+    } catch (err) {
+      setError(err.message || 'Failed to reassign project');
+    } finally {
+      setReassigning(false);
+    }
   };
 
   // Styles
@@ -289,6 +337,94 @@ const ProjectPage = () => {
           </button>
         )}
       </div>
+
+      {/* Team Info Section (admin can reassign) */}
+      <div style={{
+        backgroundColor: colors.surface,
+        border: `1px solid ${colors.border}`,
+        borderRadius: '8px',
+        padding: '16px',
+        marginBottom: '24px',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '12px'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ fontSize: '14px', color: colors.textSecondary }}>Team:</span>
+          <span style={{
+            fontSize: '14px',
+            fontWeight: 500,
+            color: project?.team_id ? colors.text : '#f59e0b',
+            padding: '4px 12px',
+            backgroundColor: project?.team_id ? colors.background : '#fef3c7',
+            borderRadius: '9999px'
+          }}>
+            {project?.team_id ? (teamName || 'Loading...') : 'No Team (Orphaned)'}
+          </span>
+        </div>
+        {user?.is_admin && (
+          <button
+            style={{
+              padding: '6px 12px',
+              fontSize: '13px',
+              fontWeight: 500,
+              backgroundColor: showReassign ? colors.textSecondary : colors.primary,
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '6px',
+              cursor: 'pointer'
+            }}
+            onClick={handleShowReassign}
+          >
+            {showReassign ? 'Cancel' : 'Change Team'}
+          </button>
+        )}
+      </div>
+
+      {/* Team Reassignment Form (admin only) */}
+      {showReassign && user?.is_admin && (
+        <div style={{
+          backgroundColor: colors.background,
+          border: `1px solid ${colors.border}`,
+          borderRadius: '8px',
+          padding: '16px',
+          marginBottom: '24px'
+        }}>
+          <p style={{ fontSize: '13px', color: colors.textSecondary, marginBottom: '12px' }}>
+            Reassign this project to a different team or make it orphaned:
+          </p>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <select
+              style={{
+                ...selectStyle,
+                flex: 1,
+                minWidth: '200px'
+              }}
+              value={selectedTeamId}
+              onChange={(e) => setSelectedTeamId(e.target.value)}
+            >
+              <option value="">No Team (Orphaned)</option>
+              {allTeams.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+            <button
+              style={{
+                ...buttonStyle,
+                padding: '8px 16px'
+              }}
+              onClick={handleReassignTeam}
+              disabled={reassigning}
+            >
+              {reassigning ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Task Form */}
       {showTaskForm && (

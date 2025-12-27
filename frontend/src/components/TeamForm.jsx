@@ -28,18 +28,19 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
       return;
     }
 
-    if (!leaderId) {
-      setError('Team leader is required');
-      return;
-    }
+    // Leader is now optional - empty teams can be created
 
     try {
       setSubmitting(true);
-      await onSubmit({
+      const teamData = {
         name: name.trim(),
         description: description.trim(),
-        leader_id: leaderId
-      });
+      };
+      // Only include leader_id if selected
+      if (leaderId) {
+        teamData.leader_id = leaderId;
+      }
+      await onSubmit(teamData);
     } catch (err) {
       setError(err.message || `Failed to ${isEditMode ? 'update' : 'create'} team`);
     } finally {
@@ -193,7 +194,7 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
           </div>
 
           <div style={formGroupStyle}>
-            <label style={labelStyle} htmlFor="teamLeader">Team Leader *</label>
+            <label style={labelStyle} htmlFor="teamLeader">Team Leader (Optional)</label>
             <select
               id="teamLeader"
               style={selectStyle}
@@ -201,7 +202,7 @@ const TeamForm = ({ users, onSubmit, onCancel, initialData }) => {
               onChange={(e) => setLeaderId(e.target.value)}
               disabled={submitting}
             >
-              <option value="">Select a team leader</option>
+              <option value="">No leader (empty team)</option>
               {activeUsers.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.full_name || u.username} ({u.email})

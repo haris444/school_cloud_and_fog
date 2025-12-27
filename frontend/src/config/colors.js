@@ -1,51 +1,62 @@
 // Centralized color configuration for the PMS frontend
+// Color scheme: Warm, earthy tones (Mustard Olive palette)
 
 export const colors = {
   // Primary palette
-  primary: '#2563eb',
-  primaryHover: '#1d4ed8',
-  primaryLight: '#dbeafe',
+  primary: '#6C651F',        // Mustard Olive
+  primaryHover: '#655D20',   // Olive Brown
+  primaryLight: '#CBCBB0',   // Pale Olive
 
   // Status colors
   status: {
-    TODO: '#6b7280',
-    IN_PROGRESS: '#f59e0b',
-    DONE: '#10b981'
+    TODO: '#B97705',         // Golden Brown
+    IN_PROGRESS: '#B97705',  // Golden Brown
+    DONE: '#909D7B'          // Sage Green
   },
 
   // Priority colors
   priority: {
-    LOW: '#6b7280',
-    MEDIUM: '#f59e0b',
-    HIGH: '#ef4444'
+    LOW: '#745A51',          // Taupe Brown
+    MEDIUM: '#B97705',       // Golden Brown
+    HIGH: '#E16228'          // Burnt Orange
   },
 
   // UI colors
-  background: '#f9fafb',
-  surface: '#ffffff',
-  border: '#e5e7eb',
-  text: '#111827',
-  textSecondary: '#6b7280',
-  textMuted: '#9ca3af',
+  background: '#F9F1E8',     // Cream
+  surface: '#FFFFFF',        // White
+  surfaceAlt: '#CBB3A2',     // Beige (hover states, alternating rows)
+  surfaceTertiary: '#CBCBB0', // Pale Olive
+  border: '#CBB3A2',         // Beige
+  borderAccent: '#6C651F',   // Mustard Olive (focused inputs)
+  text: '#1A1A1A',           // Charcoal Gray
+  textHeading: '#402C1C',    // Dark Brown
+  textSecondary: '#8B8B89',  // Medium Gray
+  textMuted: '#8B8B89',      // Medium Gray
 
   // Feedback
-  error: '#ef4444',
-  errorLight: '#fee2e2',
-  success: '#10b981',
-  successLight: '#d1fae5',
-  warning: '#f59e0b',
-  warningLight: '#fef3c7',
+  error: '#E16228',          // Burnt Orange
+  errorLight: '#FDEAE2',     // Light Burnt Orange
+  success: '#909D7B',        // Sage Green
+  successLight: '#E8EDE4',   // Light Sage Green
+  warning: '#B97705',        // Golden Brown
+  warningLight: '#FEF5E6',   // Light Golden Brown
 
   // Role badges
   role: {
-    ADMIN: '#7c3aed',
-    LEADER: '#2563eb',
-    MEMBER: '#6b7280'
+    ADMIN: '#6C651F',        // Mustard Olive
+    LEADER: '#6C651F',       // Mustard Olive
+    MEMBER: '#745A51'        // Taupe Brown
   },
 
   // Overdue
-  overdue: '#ef4444',
-  overdueLight: '#fee2e2'
+  overdue: '#E16228',        // Burnt Orange
+  overdueLight: '#FDEAE2',   // Light Burnt Orange
+
+  // Secondary/destructive actions
+  secondary: '#745A51',      // Taupe Brown
+  secondaryHover: '#402C1C', // Dark Brown
+  danger: '#E16228',         // Burnt Orange
+  dangerHover: '#C85420'     // Darker Burnt Orange
 };
 
 // Helper to get status color

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { fetchAllUsers, activateUser, deactivateUser, changeUserRole, fetchTeams, createTeam, deleteTeam } from '../services/api.js';
+import { fetchAllUsers, activateUser, deactivateUser, changeUserRole, fetchTeams, createTeam, deleteTeam, fetchAllProjects, reassignProjectTeam } from '../services/api.js';
 import { colors, getRoleColor } from '../config/colors.js';
 import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
@@ -12,9 +12,11 @@ const AdminPage = () => {
   const [error, setError] = useState(null);
   const [users, setUsers] = useState([]);
   const [teams, setTeams] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [showTeamForm, setShowTeamForm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [actionLoading, setActionLoading] = useState(null);
+  const [projectReassign, setProjectReassign] = useState(null); // { projectId, currentTeamId }
 
 
   // Fetch data on mount
@@ -31,12 +33,14 @@ const AdminPage = () => {
     try {
       setLoading(true);
       setError(null);
-      const [usersData, teamsData] = await Promise.all([
+      const [usersData, teamsData, projectsData] = await Promise.all([
         fetchAllUsers(),
-        fetchTeams()
+        fetchTeams(),
+        fetchAllProjects()
       ]);
       setUsers(Array.isArray(usersData) ? usersData : usersData?.users || []);
       setTeams(Array.isArray(teamsData) ? teamsData : teamsData?.teams || []);
+      setProjects(Array.isArray(projectsData) ? projectsData : projectsData?.projects || []);
     } catch (err) {
       setError(err.message || 'Failed to load admin data');
     } finally {
@@ -119,6 +123,34 @@ const AdminPage = () => {
     } finally {
       setActionLoading(null);
     }
+  };
+
+  // Handle project team reassignment
+  const handleReassignProject = async (projectId, newTeamId) => {
+    try {
+      setActionLoading(`reassign-${projectId}`);
+      await reassignProjectTeam(projectId, newTeamId || null);
+      // Update local state
+      setProjects(prev => prev.map(p => {
+        const pId = p.id || p._id;
+        if (pId === projectId) {
+          return { ...p, team_id: newTeamId || null };
+        }
+        return p;
+      }));
+      setProjectReassign(null);
+    } catch (err) {
+      setError(err.message || 'Failed to reassign project');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // Get team name by ID
+  const getTeamName = (teamId) => {
+    if (!teamId) return 'No Team (Orphaned)';
+    const team = teams.find(t => (t.id || t._id) === teamId);
+    return team ? team.name : 'Unknown Team';
   };
 
   // Get leader name for a team
@@ -483,6 +515,96 @@ const AdminPage = () => {
         </table>
       </div>
 
+      {/* Project Management Section */}
+      <div style={sectionStyle}>
+        <div style={sectionHeaderStyle}>
+          <h2 style={sectionTitleStyle}>Project Management</h2>
+        </div>
+
+        <table style={tableStyle}>
+          <thead>
+            <tr>
+              <th style={thStyle}>Project Name</th>
+              <th style={thStyle}>Description</th>
+              <th style={thStyle}>Team</th>
+              <th style={thStyle}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {projects.map((project) => {
+              const projectId = project.id || project._id;
+              const isOrphaned = !project.team_id;
+              return (
+                <tr key={projectId}>
+                  <td style={tdStyle}>{project.name}</td>
+                  <td style={{ ...tdStyle, maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {project.description || '-'}
+                  </td>
+                  <td style={tdStyle}>
+                    <span style={{
+                      display: 'inline-block',
+                      padding: '4px 10px',
+                      borderRadius: '12px',
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      color: isOrphaned ? '#92400e' : colors.text,
+                      backgroundColor: isOrphaned ? '#fef3c7' : colors.background
+                    }}>
+                      {getTeamName(project.team_id)}
+                    </span>
+                  </td>
+                  <td style={tdStyle}>
+                    {projectReassign?.projectId === projectId ? (
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <select
+                          style={selectStyle}
+                          value={projectReassign.newTeamId || ''}
+                          onChange={(e) => setProjectReassign({ ...projectReassign, newTeamId: e.target.value })}
+                        >
+                          <option value="">No Team (Orphaned)</option>
+                          {teams.map((team) => (
+                            <option key={team.id || team._id} value={team.id || team._id}>
+                              {team.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          style={successButtonStyle}
+                          onClick={() => handleReassignProject(projectId, projectReassign.newTeamId)}
+                          disabled={actionLoading === `reassign-${projectId}`}
+                        >
+                          {actionLoading === `reassign-${projectId}` ? 'Saving...' : 'Save'}
+                        </button>
+                        <button
+                          style={cancelButtonStyle}
+                          onClick={() => setProjectReassign(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        style={primaryButtonStyle}
+                        onClick={() => setProjectReassign({ projectId, newTeamId: project.team_id || '' })}
+                      >
+                        Reassign
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {projects.length === 0 && (
+              <tr>
+                <td colSpan="4" style={{ ...tdStyle, textAlign: 'center', color: colors.textSecondary }}>
+                  No projects found
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
       {/* Team Form Modal */}
       {showTeamForm && (
         <TeamForm
@@ -499,7 +621,7 @@ const AdminPage = () => {
             <h3 style={confirmTitleStyle}>Delete Team</h3>
             <p style={confirmTextStyle}>
               Are you sure you want to delete this team? This action cannot be undone.
-              All projects and tasks associated with this team will also be deleted.
+              Projects will become orphaned and can be reassigned to other teams.
             </p>
             <div style={confirmButtonsStyle}>
               <button

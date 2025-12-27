@@ -42,7 +42,7 @@ const TeamCard = ({ team, onClick }) => {
     gap: '4px',
   };
 
-  const memberCount = team.members?.length || 0;
+  const memberCount = team.member_count ?? team.members?.length ?? 0;
 
   return (
     <div

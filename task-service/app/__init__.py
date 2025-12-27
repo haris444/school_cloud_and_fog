@@ -6,7 +6,7 @@ from flask import Flask, jsonify, request, Response
 
 from .db import init_db, get_client
 from .models import Task, Comment
-from .auth import jwt_required, admin_required, get_current_user, get_auth_token, get_user_role_in_team
+from .auth import jwt_required, admin_required, get_current_user, get_auth_token, get_user_role_in_team, get_fresh_team_roles
 from . import team_client
 from .redis_client import get_pubsub, REDIS_CHANNEL
 from .events import publish_event
@@ -767,6 +767,13 @@ def internal_delete_project_tasks(project_id):
     return jsonify({'deleted_count': result}), 200
 
 
+@app.route('/internal/tasks/project/<project_id>/count', methods=['GET'])
+def internal_count_project_tasks(project_id):
+    """Count tasks for a project (called by Team Service)."""
+    count = Task.objects(project_id=project_id).count()
+    return jsonify({'count': count}), 200
+
+
 @app.route('/internal/tasks/unassign/<int:user_id>', methods=['PUT'])
 def internal_unassign_user_tasks(user_id):
     """Unassign all tasks from a user for a specific team's projects."""
@@ -893,10 +900,11 @@ def get_metrics():
 
     all_tasks = list(Task.objects(**query))
 
-    # Get user's accessible teams
+    # Get user's accessible teams - use fresh roles to avoid stale JWT data
+    fresh_team_roles = get_fresh_team_roles(user['id'])
+
     if user['is_admin']:
         # Admin can see all teams
-        team_roles = user.get('team_roles', [])
         # Also get teams from all projects in tasks
         accessible_team_ids = set()
         for t in all_tasks:
@@ -905,8 +913,7 @@ def get_metrics():
                 accessible_team_ids.add(project.get('team_id'))
     else:
         # Non-admin can only see their teams
-        team_roles = user.get('team_roles', [])
-        accessible_team_ids = {tr['team_id'] for tr in team_roles}
+        accessible_team_ids = {tr['team_id'] for tr in fresh_team_roles}
 
     # Filter by team_id if specified
     if team_id_filter:

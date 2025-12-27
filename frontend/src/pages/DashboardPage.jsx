@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { fetchTeams, fetchMyTasks, fetchMetrics } from '../services/api.js';
 import { colors } from '../config/colors.js';
@@ -7,13 +7,12 @@ import ErrorMessage from '../components/ErrorMessage.jsx';
 import TeamMetricsChart from '../components/TeamMetricsChart.jsx';
 import ThroughputChart from '../components/ThroughputChart.jsx';
 import AssigneeMetricsChart from '../components/AssigneeMetricsChart.jsx';
+import PeriodDropdown from '../components/PeriodDropdown.jsx';
 
 const DashboardPage = () => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [metricsLoading, setMetricsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [metricsError, setMetricsError] = useState(null);
   const [stats, setStats] = useState({
     teamsCount: 0,
     todoCount: 0,
@@ -21,27 +20,31 @@ const DashboardPage = () => {
     doneCount: 0,
     overdueCount: 0
   });
-  const [metrics, setMetrics] = useState({
-    team_metrics: [],
-    assignee_metrics: [],
-    throughput_trend: [],
-    period_days: 30
-  });
+
+  // Independent periods for each chart
+  const [teamPeriod, setTeamPeriod] = useState(30);
+  const [throughputPeriod, setThroughputPeriod] = useState(30);
+  const [assigneePeriod, setAssigneePeriod] = useState(30);
+
+  // Separate loading/data states for each chart
+  const [teamMetrics, setTeamMetrics] = useState({ data: [], loading: true, error: null });
+  const [throughputMetrics, setThroughputMetrics] = useState({ data: [], loading: true, error: null });
+  const [assigneeMetrics, setAssigneeMetrics] = useState({ data: [], loading: true, error: null });
+
   const [lastRefresh, setLastRefresh] = useState(null);
 
+  // Load dashboard stats (teams count, task counts)
   useEffect(() => {
     const loadDashboardData = async () => {
       try {
         setLoading(true);
         setError(null);
 
-        // Fetch teams and tasks in parallel
         const [teamsData, tasksData] = await Promise.all([
           fetchTeams(),
           fetchMyTasks()
         ]);
 
-        // Calculate statistics
         const teams = Array.isArray(teamsData) ? teamsData : teamsData?.teams || [];
         const tasks = Array.isArray(tasksData) ? tasksData : tasksData?.tasks || [];
 
@@ -52,12 +55,10 @@ const DashboardPage = () => {
         let doneCount = 0;
 
         tasks.forEach(task => {
-          // Count by status
           if (task.status === 'TODO') todoCount++;
           else if (task.status === 'IN_PROGRESS') inProgressCount++;
           else if (task.status === 'DONE') doneCount++;
 
-          // Count overdue tasks (not done and past due date)
           if (task.status !== 'DONE' && task.due_date) {
             const dueDate = new Date(task.due_date);
             if (dueDate < now) {
@@ -80,33 +81,63 @@ const DashboardPage = () => {
       }
     };
 
-    const loadMetrics = async () => {
+    loadDashboardData();
+  }, []);
+
+  // Fetch metrics for a specific period
+  const loadMetricsForPeriod = useCallback(async (days) => {
+    try {
+      const data = await fetchMetrics({ days });
+      return data;
+    } catch (err) {
+      throw err;
+    }
+  }, []);
+
+  // Load team metrics when period changes
+  useEffect(() => {
+    const loadTeamMetrics = async () => {
+      setTeamMetrics(prev => ({ ...prev, loading: true, error: null }));
       try {
-        setMetricsLoading(true);
-        setMetricsError(null);
-        const metricsData = await fetchMetrics({ days: 30 });
-        setMetrics(metricsData);
+        const data = await loadMetricsForPeriod(teamPeriod);
+        setTeamMetrics({ data: data.team_metrics || [], loading: false, error: null });
         setLastRefresh(new Date());
       } catch (err) {
-        setMetricsError(err.message || 'Failed to load metrics');
-      } finally {
-        setMetricsLoading(false);
+        setTeamMetrics(prev => ({ ...prev, loading: false, error: err.message }));
       }
     };
+    loadTeamMetrics();
+  }, [teamPeriod, loadMetricsForPeriod]);
 
-    loadDashboardData();
-    loadMetrics();
-
-    // Auto-refresh metrics every 5 minutes (300000ms)
-    const refreshInterval = setInterval(() => {
-      loadMetrics();
-    }, 300000);
-
-    // Cleanup interval on component unmount
-    return () => {
-      clearInterval(refreshInterval);
+  // Load throughput metrics when period changes
+  useEffect(() => {
+    const loadThroughputMetrics = async () => {
+      setThroughputMetrics(prev => ({ ...prev, loading: true, error: null }));
+      try {
+        const data = await loadMetricsForPeriod(throughputPeriod);
+        setThroughputMetrics({ data: data.throughput_trend || [], loading: false, error: null });
+        setLastRefresh(new Date());
+      } catch (err) {
+        setThroughputMetrics(prev => ({ ...prev, loading: false, error: err.message }));
+      }
     };
-  }, []);
+    loadThroughputMetrics();
+  }, [throughputPeriod, loadMetricsForPeriod]);
+
+  // Load assignee metrics when period changes
+  useEffect(() => {
+    const loadAssigneeMetrics = async () => {
+      setAssigneeMetrics(prev => ({ ...prev, loading: true, error: null }));
+      try {
+        const data = await loadMetricsForPeriod(assigneePeriod);
+        setAssigneeMetrics({ data: data.assignee_metrics || [], loading: false, error: null });
+        setLastRefresh(new Date());
+      } catch (err) {
+        setAssigneeMetrics(prev => ({ ...prev, loading: false, error: err.message }));
+      }
+    };
+    loadAssigneeMetrics();
+  }, [assigneePeriod, loadMetricsForPeriod]);
 
   // Styles
   const containerStyle = {
@@ -118,7 +149,7 @@ const DashboardPage = () => {
   const welcomeStyle = {
     fontSize: '28px',
     fontWeight: 600,
-    color: colors.text,
+    color: colors.textHeading,
     marginBottom: '32px'
   };
 
@@ -157,7 +188,7 @@ const DashboardPage = () => {
   const sectionHeaderStyle = {
     fontSize: '20px',
     fontWeight: 600,
-    color: colors.text,
+    color: colors.textHeading,
     marginBottom: '20px'
   };
 
@@ -181,6 +212,21 @@ const DashboardPage = () => {
     color: colors.textSecondary,
     backgroundColor: colors.surface,
     borderRadius: '12px'
+  };
+
+  const chartHeaderStyle = {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: '16px',
+    flexWrap: 'wrap',
+    gap: '12px'
+  };
+
+  const chartTitleStyle = {
+    ...sectionHeaderStyle,
+    fontSize: '16px',
+    marginBottom: 0
   };
 
   const refreshIndicatorStyle = {
@@ -207,9 +253,15 @@ const DashboardPage = () => {
     );
   }
 
+  const allChartsEmpty = teamMetrics.data.length === 0 &&
+                          throughputMetrics.data.length === 0 &&
+                          assigneeMetrics.data.length === 0;
+
+  const allChartsLoading = teamMetrics.loading && throughputMetrics.loading && assigneeMetrics.loading;
+
   return (
-    <div style={containerStyle}>
-      <h1 style={welcomeStyle}>
+    <div style={containerStyle} className="responsive-container">
+      <h1 style={welcomeStyle} className="responsive-title">
         Welcome back, {user?.full_name || user?.username || 'User'}!
       </h1>
 
@@ -220,32 +272,27 @@ const DashboardPage = () => {
         />
       )}
 
-      <div style={gridStyle}>
-        {/* Teams Card */}
+      <div style={gridStyle} className="responsive-grid">
         <div style={cardStyle(colors.primary)}>
           <div style={cardLabelStyle}>Total Teams</div>
           <div style={cardCountStyle(colors.primary)}>{stats.teamsCount}</div>
         </div>
 
-        {/* TODO Tasks Card */}
         <div style={cardStyle(colors.status.TODO)}>
           <div style={cardLabelStyle}>To Do</div>
           <div style={cardCountStyle(colors.status.TODO)}>{stats.todoCount}</div>
         </div>
 
-        {/* In Progress Tasks Card */}
         <div style={cardStyle(colors.status.IN_PROGRESS)}>
           <div style={cardLabelStyle}>In Progress</div>
           <div style={cardCountStyle(colors.status.IN_PROGRESS)}>{stats.inProgressCount}</div>
         </div>
 
-        {/* Done Tasks Card */}
         <div style={cardStyle(colors.status.DONE)}>
           <div style={cardLabelStyle}>Done</div>
           <div style={cardCountStyle(colors.status.DONE)}>{stats.doneCount}</div>
         </div>
 
-        {/* Overdue Tasks Card */}
         <div style={cardStyle(colors.overdue)}>
           <div style={cardLabelStyle}>Overdue</div>
           <div style={cardCountStyle(colors.overdue)}>{stats.overdueCount}</div>
@@ -254,57 +301,67 @@ const DashboardPage = () => {
 
       {/* Team Performance Metrics Section */}
       <div style={sectionStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }} className="responsive-stack">
           <h2 style={{ ...sectionHeaderStyle, marginBottom: 0 }}>Team Performance Metrics</h2>
           {lastRefresh && (
             <div style={refreshIndicatorStyle}>
               <span>Last updated: {formatLastRefresh(lastRefresh)}</span>
-              <span style={{ color: colors.textSecondary, opacity: 0.6 }}>(auto-refresh every 5 min)</span>
             </div>
           )}
         </div>
 
-        {metricsError && (
-          <ErrorMessage
-            message={metricsError}
-            onDismiss={() => setMetricsError(null)}
-          />
-        )}
-
-        {metricsLoading ? (
+        {allChartsLoading ? (
           <div style={chartContainerStyle}>
             <LoadingSpinner />
           </div>
-        ) : metrics.team_metrics?.length === 0 && metrics.throughput_trend?.length === 0 ? (
+        ) : allChartsEmpty && !allChartsLoading ? (
           <div style={noDataStyle}>
             No metrics data available. Complete some tasks to see performance metrics.
           </div>
         ) : (
-          <div style={chartsGridStyle}>
+          <div style={chartsGridStyle} className="responsive-charts-grid responsive-grid">
             {/* Team Average Times Chart */}
             <div style={chartContainerStyle}>
-              <h3 style={{ ...sectionHeaderStyle, fontSize: '16px', marginBottom: '16px' }}>
-                Average Cycle & Active Time by Team
-              </h3>
-              {metrics.team_metrics?.length > 0 ? (
-                <TeamMetricsChart data={metrics.team_metrics} />
+              <div style={chartHeaderStyle}>
+                <h3 style={chartTitleStyle}>Average Cycle & Active Time by Team</h3>
+                <PeriodDropdown
+                  value={teamPeriod}
+                  onChange={setTeamPeriod}
+                  disabled={teamMetrics.loading}
+                />
+              </div>
+              {teamMetrics.loading ? (
+                <LoadingSpinner />
+              ) : teamMetrics.error ? (
+                <ErrorMessage message={teamMetrics.error} />
+              ) : teamMetrics.data.length > 0 ? (
+                <TeamMetricsChart data={teamMetrics.data} />
               ) : (
                 <div style={{ ...noDataStyle, padding: '20px' }}>
-                  No team metrics available
+                  No team metrics available for this period
                 </div>
               )}
             </div>
 
             {/* Throughput Trend Chart */}
             <div style={chartContainerStyle}>
-              <h3 style={{ ...sectionHeaderStyle, fontSize: '16px', marginBottom: '16px' }}>
-                Task Completion Trend (Last {metrics.period_days} Days)
-              </h3>
-              {metrics.throughput_trend?.length > 0 ? (
-                <ThroughputChart data={metrics.throughput_trend} />
+              <div style={chartHeaderStyle}>
+                <h3 style={chartTitleStyle}>Task Completion Trend</h3>
+                <PeriodDropdown
+                  value={throughputPeriod}
+                  onChange={setThroughputPeriod}
+                  disabled={throughputMetrics.loading}
+                />
+              </div>
+              {throughputMetrics.loading ? (
+                <LoadingSpinner />
+              ) : throughputMetrics.error ? (
+                <ErrorMessage message={throughputMetrics.error} />
+              ) : throughputMetrics.data.length > 0 ? (
+                <ThroughputChart data={throughputMetrics.data} />
               ) : (
                 <div style={{ ...noDataStyle, padding: '20px' }}>
-                  No throughput data available
+                  No throughput data available for this period
                 </div>
               )}
             </div>
@@ -313,17 +370,29 @@ const DashboardPage = () => {
       </div>
 
       {/* Individual Assignee Metrics Section */}
-      {!metricsLoading && metrics.assignee_metrics?.length > 0 && (
-        <div style={sectionStyle}>
-          <h2 style={sectionHeaderStyle}>Individual Performance Metrics</h2>
-          <div style={chartContainerStyle}>
-            <h3 style={{ ...sectionHeaderStyle, fontSize: '16px', marginBottom: '16px' }}>
-              Average Cycle & Active Time by Team Member
-            </h3>
-            <AssigneeMetricsChart data={metrics.assignee_metrics} />
+      <div style={sectionStyle}>
+        <div style={chartContainerStyle}>
+          <div style={chartHeaderStyle}>
+            <h3 style={chartTitleStyle}>Average Cycle & Active Time by Team Member</h3>
+            <PeriodDropdown
+              value={assigneePeriod}
+              onChange={setAssigneePeriod}
+              disabled={assigneeMetrics.loading}
+            />
           </div>
+          {assigneeMetrics.loading ? (
+            <LoadingSpinner />
+          ) : assigneeMetrics.error ? (
+            <ErrorMessage message={assigneeMetrics.error} />
+          ) : assigneeMetrics.data.length > 0 ? (
+            <AssigneeMetricsChart data={assigneeMetrics.data} />
+          ) : (
+            <div style={{ ...noDataStyle, padding: '20px' }}>
+              No individual metrics available for this period
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 };
